@@ -1,11 +1,12 @@
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ComponentProps } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { MaskedView } from '@/components/ui/maskedView';
 import { Mask } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
 
 type FrostedTopProps = {
   /** Height of the frosted band — normally the top safe-area inset. */
@@ -25,6 +26,7 @@ const SOLID_PORTION = 0.6;
  * Renders nothing when there is no inset (web, or a screen without a status bar).
  */
 export function FrostedTop({ inset, blurTarget }: FrostedTopProps) {
+  const theme = useTheme();
   const isDark = useColorScheme() === 'dark';
   if (inset <= 0) return null;
 
@@ -45,7 +47,12 @@ export function FrostedTop({ inset, blurTarget }: FrostedTopProps) {
         tint={isDark ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight'}
         blurMethod="dimezisBlurViewSdk31Plus"
         blurTarget={blurTarget}
-        style={StyleSheet.absoluteFill}
+        // Android's material blur tint renders too faint to read as dark, so back
+        // it with the themed background there; iOS keeps the see-through blur.
+        style={[
+          StyleSheet.absoluteFill,
+          Platform.OS === 'android' && { backgroundColor: theme.background },
+        ]}
       />
     </MaskedView>
   );
