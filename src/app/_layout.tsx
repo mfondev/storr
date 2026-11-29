@@ -66,7 +66,8 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navigationTheme}>
-      <StatusBar style="auto" />
+      {/* Follow the app's theme, not just the system (so forcing Dark/Light works). */}
+      <StatusBar style={isDark ? "light" : "dark"} />
       <BrandSplash isReady={isReady} />
       <Stack
         screenOptions={{
