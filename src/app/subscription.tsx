@@ -21,8 +21,8 @@ const PLANS: {
   note?: string;
   badge?: string;
 }[] = [
-  { id: 'yearly', name: 'Yearly', price: '$39.99', cadence: 'per year', note: '$3.33 / month', badge: 'Save 33%' },
-  { id: 'monthly', name: 'Monthly', price: '$4.99', cadence: 'per month' },
+  { id: 'yearly', name: 'Yearly', price: '₦39,900', cadence: 'per year', note: '₦3,325 / month', badge: 'Save 33%' },
+  { id: 'monthly', name: 'Monthly', price: '₦4,900', cadence: 'per month' },
 ];
 
 const FEATURES: { icon: IconName; text: string }[] = [
@@ -51,7 +51,7 @@ export default function Subscription() {
             }}
           />
           <ThemedText type="caption" themeColor="textTertiary" style={styles.fine}>
-            {plan === 'yearly' ? '$39.99/year after trial' : '$4.99/month after trial'} · Cancel anytime
+            {plan === 'yearly' ? '₦39,900/year after trial' : '₦4,900/month after trial'} · Cancel anytime
           </ThemedText>
         </View>
       }>
@@ -69,7 +69,7 @@ export default function Subscription() {
           Unlock everything
         </ThemedText>
         <ThemedText type="small" style={[styles.heroSub, { color: theme.heroMuted }]}>
-          Go Pro for unlimited items, reminders and backup — so nothing you own ever slips through.
+          Go Pro for unlimited items, reminders and backup, so nothing you own ever slips through.
         </ThemedText>
       </LinearGradient>
 
