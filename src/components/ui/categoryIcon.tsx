@@ -21,6 +21,8 @@ const glyphs: Record<Category, IconName> = {
   WORK: 'briefcase-outline',
   FOOD: 'fast-food-outline',
   PERSONAL_CARE: 'sparkles-outline',
+  VEHICLE: 'car-outline',
+  CLOTHING: 'shirt-outline',
   OTHER: 'cube-outline',
 };
 
@@ -39,6 +41,8 @@ export function CategoryIcon({ category, icon, size = 48 }: CategoryIconProps) {
     WORK: { bg: theme.backgroundSelected, fg: theme.primaryStrong },
     FOOD: { bg: theme.coralTint, fg: theme.coral },
     PERSONAL_CARE: { bg: theme.primaryTint, fg: theme.primaryStrong },
+    VEHICLE: { bg: theme.backgroundSelected, fg: theme.primaryStrong },
+    CLOTHING: { bg: theme.amberTint, fg: theme.amber },
     OTHER: { bg: theme.backgroundElement, fg: theme.textSecondary },
   };
   const { bg, fg } = tone[category];

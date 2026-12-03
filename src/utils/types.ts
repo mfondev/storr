@@ -13,7 +13,15 @@ type RegisterInput = {
 }
 
 // Mirrors the Prisma `Category` enum.
-type Category = 'ELECTRONICS' | 'HOME' | 'WORK' | 'FOOD' | 'PERSONAL_CARE' | 'OTHER';
+type Category =
+    | 'ELECTRONICS'
+    | 'HOME'
+    | 'WORK'
+    | 'FOOD'
+    | 'PERSONAL_CARE'
+    | 'VEHICLE'
+    | 'CLOTHING'
+    | 'OTHER';
 
 // Mirrors the Prisma `Item` model. Dates arrive as ISO strings over JSON, and
 // money is integer minor units (`priceCents`), never a float.
@@ -56,6 +64,8 @@ type AuthUser = {
     email: string;
     firstName?: string;
     lastName?: string;
+    // Profile photo as a data URI (or URL); null/absent when none is set.
+    avatarUrl?: string | null;
 }
 
 // Shape the backend returns from /auth/login and /auth/register.

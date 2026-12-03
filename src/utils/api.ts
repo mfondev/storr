@@ -16,7 +16,9 @@ const base_url =
 // Authenticated requests (protected routes like /auth/me, /items).
 const axiosInstance = axios.create({
   baseURL: base_url,
-  timeout: 5000,
+  // Generous enough to carry a base64 photo in the request body over a phone's
+  // connection without timing out.
+  timeout: 15000,
   headers: {
     "Content-Type": "application/json",
   },

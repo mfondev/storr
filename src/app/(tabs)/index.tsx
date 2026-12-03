@@ -61,7 +61,7 @@ export default function Index() {
           accessibilityLabel="Open profile"
           onPress={() => router.push('/profile')}
           hitSlop={8}>
-          <Avatar name={name || '?'} size={44} />
+          <Avatar name={name || '?'} size={44} uri={user?.avatarUrl} />
         </Pressable>
       </View>
 
