@@ -14,14 +14,17 @@ import {
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { useFonts } from "expo-font";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 
 import { BrandSplash } from "@/components/brandSplash";
+import ExpoStripeProvider from "@/components/stripe-provider";
 import { Colors } from "@/constants/theme";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { GoogleAuthProvider } from "@/hooks/use-google-auth";
 import { ItemProvider } from "@/hooks/use-item";
 import { ThemePreferenceProvider } from "@/hooks/use-theme-preference";
 
@@ -64,7 +67,8 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navigationTheme}>
-      <StatusBar style="auto" />
+      {/* Follow the app's theme, not just the system (so forcing Dark/Light works). */}
+      <StatusBar style={isDark ? "light" : "dark"} />
       <BrandSplash isReady={isReady} />
       <Stack
         screenOptions={{
@@ -103,12 +107,20 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <ThemePreferenceProvider>
-      <AuthProvider>
-        <ItemProvider>
-          <RootNavigator />
-        </ItemProvider>
-      </AuthProvider>
-    </ThemePreferenceProvider>
+    // Required by react-native-gesture-handler v3: every gesture component
+    // (e.g. the home carousel's ScrollView) must sit under this root view.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ExpoStripeProvider>
+        <ThemePreferenceProvider>
+          <AuthProvider>
+            <ItemProvider>
+              <GoogleAuthProvider>
+                <RootNavigator />
+              </GoogleAuthProvider>
+            </ItemProvider>
+          </AuthProvider>
+        </ThemePreferenceProvider>
+      </ExpoStripeProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -44,3 +44,6 @@ example
 
 # Skill output (pr-patrol, pr-doc-creator)
 artifacts/
+
+# Local session transcript
+session-transcript.md
