@@ -1,7 +1,8 @@
+import * as Calendar from 'expo-calendar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment } from 'react';
-import { ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -67,6 +68,69 @@ export default function ItemDetail() {
         </View>
       </ThemedView>
     );
+  }
+
+  // Non-null item for the handlers below (we're past the not-found guard).
+  const current: Item = detail;
+
+  // Pick a writable calendar: the device default, else the first editable one.
+  async function resolveCalendar(): Promise<Calendar.ExpoCalendar | null> {
+    try {
+      return Calendar.getDefaultCalendarSync();
+    } catch {
+      const calendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
+      return calendars.find((cal) => cal.allowsModifications) ?? null;
+    }
+  }
+
+  // Adds the item's warranty/expiry date to the device calendar as an all-day
+  // event, with an alarm `remindDaysBefore` days ahead. Asks for permission on tap.
+  async function addReminderToCalendar() {
+    if (Platform.OS === 'web') {
+      Alert.alert('Not available on web', 'Calendar reminders work in the mobile app.');
+      return;
+    }
+
+    // Warranty first, then product expiry — whichever date this item has.
+    const lapseIso = current.warrantyExpiresAt ?? current.expiryDate;
+    if (!lapseIso) {
+      Alert.alert('Nothing to remind about', 'This item has no warranty or expiry date yet.');
+      return;
+    }
+
+    const { status } = await Calendar.requestCalendarPermissions();
+    if (status !== 'granted') {
+      Alert.alert('Calendar access needed', 'Allow calendar access to add this reminder.');
+      return;
+    }
+
+    const calendar = await resolveCalendar();
+    if (!calendar) {
+      Alert.alert('No calendar found', 'There is no calendar on this device to add the reminder to.');
+      return;
+    }
+
+    const lapseDate = new Date(lapseIso);
+    const isWarranty = Boolean(current.warrantyExpiresAt);
+    const leadDays = current.remindDaysBefore ?? 7;
+
+    try {
+      await calendar.createEvent({
+        title: `${current.name} ${isWarranty ? 'warranty expires' : 'expires'}`,
+        startDate: lapseDate,
+        endDate: lapseDate,
+        allDay: true,
+        notes: 'Reminder from storr.',
+        // relativeOffset is minutes before the event; negative = ahead of the date.
+        alarms: [{ relativeOffset: -leadDays * 24 * 60 }],
+      });
+      Alert.alert(
+        'Reminder set',
+        `Added to your calendar for ${formatDate(lapseIso)}, with ${leadDays} days of notice.`,
+      );
+    } catch {
+      Alert.alert('Could not set reminder', 'Something went wrong adding it to your calendar.');
+    }
   }
 
   // Warranty coverage, derived from purchase + warranty dates.
@@ -233,7 +297,12 @@ export default function ItemDetail() {
               style={styles.action}
               onPress={() => router.push({ pathname: '/add-item', params: { id: detail.id } })}
             />
-            <AppButton label="Set reminder" icon="alarm-outline" style={styles.action} />
+            <AppButton
+              label="Set reminder"
+              icon="alarm-outline"
+              style={styles.action}
+              onPress={addReminderToCalendar}
+            />
           </View>
         </View>
       </ScrollView>
