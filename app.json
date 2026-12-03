@@ -40,6 +40,14 @@
     },
     "plugins": [
        [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.atauba.storr",
+          "publishableKey": "pk_test_51UiDQ5D9jexXlZaCFhnq2YxA9yiIEMfq4ssBlmdfyvQaH55x5cFzewqUMIk9KAuTy3XWObm6nOD6HU7ZPhwNKlFD00igV1AVd6",
+          "enableGooglePay": true
+        }
+      ],
+      [
         "expo-calendar",
         {
           "calendarPermission": "The app needs to access your calendar."
@@ -72,7 +80,8 @@
         }
       ],
       "expo-notifications",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "@stripe/stripe-react-native"
     ],
     "experiments": {
       "typedRoutes": true,

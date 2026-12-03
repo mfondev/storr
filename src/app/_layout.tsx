@@ -20,6 +20,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 
 import { BrandSplash } from "@/components/brandSplash";
+import ExpoStripeProvider from "@/components/stripe-provider";
 import { Colors } from "@/constants/theme";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -109,15 +110,17 @@ export default function RootLayout() {
     // Required by react-native-gesture-handler v3: every gesture component
     // (e.g. the home carousel's ScrollView) must sit under this root view.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemePreferenceProvider>
-        <AuthProvider>
-          <ItemProvider>
-            <GoogleAuthProvider>
-              <RootNavigator />
-            </GoogleAuthProvider>
-          </ItemProvider>
-        </AuthProvider>
-      </ThemePreferenceProvider>
+      <ExpoStripeProvider>
+        <ThemePreferenceProvider>
+          <AuthProvider>
+            <ItemProvider>
+              <GoogleAuthProvider>
+                <RootNavigator />
+              </GoogleAuthProvider>
+            </ItemProvider>
+          </AuthProvider>
+        </ThemePreferenceProvider>
+      </ExpoStripeProvider>
     </GestureHandlerRootView>
   );
 }
