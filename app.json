@@ -39,7 +39,15 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-       [
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ],
+      [
         "@stripe/stripe-react-native",
         {
           "merchantIdentifier": "merchant.com.atauba.storr",
@@ -81,7 +89,7 @@
       ],
       "expo-notifications",
       "@react-native-community/datetimepicker",
-      "@stripe/stripe-react-native"
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
