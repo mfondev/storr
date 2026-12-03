@@ -1,6 +1,5 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -21,6 +20,12 @@ import { ScreenHeader } from "@/components/ui/screenHeader";
 import { IconSize, Radius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useItem } from "@/hooks/use-item";
+import {
+  PhotoPermissionError,
+  pickPhotoDataUri,
+  presentPhotoMenu,
+  type PhotoSource,
+} from "@/utils/photo";
 import { takePendingBarcode } from "@/utils/scanBridge";
 import { type Item } from "@/utils/types";
 
@@ -31,6 +36,8 @@ const CATEGORIES: { value: string; label: string; icon: IconName }[] = [
   { value: "WORK", label: "Work", icon: "briefcase-outline" },
   { value: "FOOD", label: "Food", icon: "fast-food-outline" },
   { value: "PERSONAL_CARE", label: "Personal care", icon: "sparkles-outline" },
+  { value: "VEHICLE", label: "Vehicle", icon: "car-outline" },
+  { value: "CLOTHING", label: "Clothing", icon: "shirt-outline" },
   { value: "OTHER", label: "Other", icon: "cube-outline" },
 ];
 
@@ -157,13 +164,27 @@ export default function AddItem() {
 
   const openScanner = () => router.push('/scan');
 
-  const pickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.7,
+  // Take a photo or pick one — stored as a data URI so it saves to the backend.
+  const handlePickPhoto = async (source: PhotoSource) => {
+    setError(null);
+    try {
+      const dataUri = await pickPhotoDataUri(source);
+      if (dataUri) setImageUri(dataUri);
+    } catch (err) {
+      setError(
+        err instanceof PhotoPermissionError
+          ? err.message
+          : "Could not open the photo. Please try again.",
+      );
+    }
+  };
+
+  // Offer camera / library (and Remove once a photo is set).
+  const openPhotoMenu = () => {
+    presentPhotoMenu({
+      onPick: handlePickPhoto,
+      onRemove: imageUri ? () => setImageUri(null) : undefined,
     });
-    if (!result.canceled) setImageUri(result.assets[0].uri);
   };
 
   // Remember the latest field values (for stashing on close) and whether we saved.
@@ -227,7 +248,6 @@ export default function AddItem() {
     if (!store.trim()) found.store = "Required";
     if (!serialNumber.trim()) found.serialNumber = 'Required — type "N/A" if none';
     if (!barcode.trim()) found.barcode = 'Required — type "N/A" if none';
-    if (!notes.trim()) found.notes = "Required";
 
     if (!purchaseDate) found.purchaseDate = "Required";
 
@@ -277,7 +297,10 @@ export default function AddItem() {
         serialNumber: serialNumber.trim(),
         barcode: barcode.trim(),
         remindDaysBefore: remindDays,
-        notes: notes.trim(),
+        // Notes are optional now — send null when left blank.
+        notes: notes.trim() || null,
+        // The captured/picked photo (data URI), or null when there's none.
+        imageUrl: imageUri,
       };
 
       if (editing && existing) {
@@ -347,7 +370,7 @@ export default function AddItem() {
           icon="camera-outline"
           label="Add photo"
           imageUri={imageUri}
-          onPress={pickPhoto}
+          onPress={openPhotoMenu}
         />
         <ScanTile onPress={openScanner} />
       </View>
@@ -470,7 +493,7 @@ export default function AddItem() {
             error={errors.warrantyExpiresAt}
             notice={
               isExpired(warrantyExpiresAt)
-                ? "This warranty has already expired — it'll still be saved."
+                ? "Heads up: this date is in the past. You can still save it."
                 : undefined
             }
           />
@@ -488,7 +511,7 @@ export default function AddItem() {
             error={errors.expiryDate}
             notice={
               isExpired(expiryDate)
-                ? "This item has already expired — it'll still be saved."
+                ? "Heads up: this date is in the past. You can still save it."
                 : undefined
             }
           />
@@ -537,9 +560,9 @@ export default function AddItem() {
         <AttachRow label="Attach receipt" icon="receipt-outline" />
       </Section>
 
-      <Section label="Notes" required>
+      <Section label="Notes">
         <InputField
-          placeholder="Anything worth remembering — condition, location, who it's for…"
+          placeholder="Optional — condition, location, who it's for…"
           value={notes}
           onChangeText={(text) => {
             setNotes(text);
@@ -787,7 +810,7 @@ function DateField({
   const [show, setShow] = useState(false);
 
   return (
-    <View style={style}>
+    <View style={[styles.fieldGroup, style]}>
       <FieldLabel required={required}>{label}</FieldLabel>
       <Pressable
         accessibilityRole="button"
@@ -961,6 +984,10 @@ const styles = StyleSheet.create({
   },
   rowField: {
     flex: 1,
+    gap: Spacing.sm,
+  },
+  // Keeps a field's label (and any notice below) from touching its input.
+  fieldGroup: {
     gap: Spacing.sm,
   },
   currencyPill: {

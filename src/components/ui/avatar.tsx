@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet } from 'react-native';
 
@@ -8,6 +9,8 @@ import { useTheme } from '@/hooks/use-theme';
 type AvatarProps = {
   name: string;
   size?: number;
+  /** A profile photo (data URI or URL). Falls back to initials when absent. */
+  uri?: string | null;
 };
 
 function initialsOf(name: string): string {
@@ -19,8 +22,19 @@ function initialsOf(name: string): string {
     .join('');
 }
 
-export function Avatar({ name, size = 40 }: AvatarProps) {
+export function Avatar({ name, size = 40, uri }: AvatarProps) {
   const theme = useTheme();
+
+  // A set photo wins over the initials placeholder.
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        style={[styles.circle, { width: size, height: size }]}
+        contentFit="cover"
+      />
+    );
+  }
 
   return (
     <LinearGradient

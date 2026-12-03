@@ -10,10 +10,10 @@ export function formatDate(value: string | Date | null | undefined): string {
   });
 }
 
-/** Format integer minor units as a currency amount, e.g. (37400, "USD") -> "$374.00". */
+/** Format integer minor units as a currency amount, e.g. (37400, "NGN") -> "₦374.00". */
 export function formatPrice(
   cents: number | null | undefined,
-  currency: string = 'USD',
+  currency: string = 'NGN',
 ): string {
   const amount = (cents ?? 0) / 100;
   try {

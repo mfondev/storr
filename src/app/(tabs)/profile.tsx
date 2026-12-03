@@ -62,8 +62,7 @@ export default function Profile() {
           value: APPEARANCE_LABEL[preference],
           onPress: () => router.push('/appearance'),
         },
-        { label: 'Currency', icon: 'cash-outline', value: 'USD' },
-        { label: 'Categories', icon: 'pricetags-outline' },
+        { label: 'Currency', icon: 'cash-outline', value: 'NGN' },
       ],
     },
     {
@@ -76,6 +75,7 @@ export default function Profile() {
     {
       label: 'Account',
       rows: [
+        { label: 'Profile details', icon: 'person-outline', onPress: () => router.push('/edit-profile') },
         { label: 'Privacy', icon: 'lock-closed-outline', onPress: () => router.push('/privacy') },
         { label: 'Security', icon: 'shield-outline', onPress: () => router.push('/security') },
         { label: 'About storr', icon: 'information-circle-outline', onPress: () => router.push('/about') },
@@ -85,15 +85,20 @@ export default function Profile() {
 
   return (
     <Screen variant="tab">
-      <View style={styles.identity}>
-        <Avatar name={name || '?'} size={76} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Edit profile details"
+        onPress={() => router.push('/edit-profile')}
+        style={({ pressed }) => [styles.identity, pressed && styles.identityPressed]}>
+        <Avatar name={name || '?'} size={76} uri={user?.avatarUrl} />
         <View style={styles.identityText}>
           <ThemedText type="subtitle">{name || 'Your account'}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {user?.email ?? ''}
           </ThemedText>
         </View>
-      </View>
+        <Icon name="chevron-forward" size={IconSize.sm} color={theme.textTertiary} />
+      </Pressable>
 
       <View style={styles.stats}>
         {stats.map((stat) => (
@@ -184,6 +189,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.lg,
     marginBottom: Spacing.xxl,
+  },
+  identityPressed: {
+    opacity: 0.6,
   },
   identityText: {
     flex: 1,

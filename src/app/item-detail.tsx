@@ -1,4 +1,5 @@
 import * as Calendar from 'expo-calendar';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment } from 'react';
@@ -176,7 +177,11 @@ export default function ItemDetail() {
             />
           </View>
           <View style={[styles.heroArt, { backgroundColor: theme.heroOverlay }]}>
-            <Icon name={glyphForCategory(detail.category)} size={56} color={theme.onPrimary} />
+            {detail.imageUrl ? (
+              <Image source={{ uri: detail.imageUrl }} style={styles.heroPhoto} contentFit="cover" />
+            ) : (
+              <Icon name={glyphForCategory(detail.category)} size={56} color={theme.onPrimary} />
+            )}
           </View>
         </LinearGradient>
 
@@ -336,6 +341,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  heroPhoto: {
+    width: '100%',
+    height: '100%',
   },
   orb: {
     position: 'absolute',
