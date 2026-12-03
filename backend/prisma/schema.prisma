@@ -23,6 +23,9 @@ model User {
   googleId  String?  @unique
   firstName String
   lastName  String
+  // Profile photo, stored as a data URI (or an http URL). Null until the user
+  // sets one.
+  avatarUrl String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -35,6 +38,8 @@ enum Category {
   WORK
   FOOD
   PERSONAL_CARE
+  VEHICLE
+  CLOTHING
   OTHER
 }
 
@@ -48,7 +53,7 @@ model Item {
 
   // purchase info
   priceCents        Int?
-  currency          String    @default("USD")
+  currency          String    @default("NGN")
   purchaseDate      DateTime?
   store             String?
   quantity          Int       @default(1)
