@@ -168,7 +168,9 @@ export default function AddItem() {
   const handlePickPhoto = async (source: PhotoSource) => {
     setError(null);
     try {
-      const dataUri = await pickPhotoDataUri(source);
+      // Keep the photo's natural (portrait) shape — the detail screen shows it as a
+      // full-height banner, so skip the square crop editor.
+      const dataUri = await pickPhotoDataUri(source, { allowsEditing: false });
       if (dataUri) setImageUri(dataUri);
     } catch (err) {
       setError(
