@@ -4,11 +4,10 @@
     "slug": "storr",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/storr_icon_v3.svg",
+    "icon": "./assets/images/app-icon.png",
     "scheme": "storr",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.atauba.storr",
       "infoPlist": {
         "CFBundleURLTypes": [
