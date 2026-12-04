@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -12,6 +13,8 @@ type CategoryIconProps = {
   category: Category;
   /** Override the glyph (e.g. a specific product) while keeping the category tone. */
   icon?: IconName;
+  /** The item's photo (data URI / URL). When set, it replaces the category glyph. */
+  imageUrl?: string | null;
   size?: number;
 };
 
@@ -31,9 +34,21 @@ export function glyphForCategory(category: Category): IconName {
   return glyphs[category];
 }
 
-/** Rounded-square thumbnail that stands in for an item photo, toned by category. */
-export function CategoryIcon({ category, icon, size = 48 }: CategoryIconProps) {
+/** Rounded-square thumbnail: the item's photo, or a category-toned glyph. */
+export function CategoryIcon({ category, icon, imageUrl, size = 48 }: CategoryIconProps) {
   const theme = useTheme();
+  const radius = size >= 56 ? Radius.md : Radius.sm;
+
+  // A real photo wins over the category glyph.
+  if (imageUrl) {
+    return (
+      <Image
+        source={{ uri: imageUrl }}
+        style={[styles.box, { width: size, height: size, borderRadius: radius }]}
+        contentFit="cover"
+      />
+    );
+  }
 
   const tone: Record<Category, { bg: string; fg: string }> = {
     ELECTRONICS: { bg: theme.primaryTint, fg: theme.primary },
@@ -54,7 +69,7 @@ export function CategoryIcon({ category, icon, size = 48 }: CategoryIconProps) {
         {
           width: size,
           height: size,
-          borderRadius: size >= 56 ? Radius.md : Radius.sm,
+          borderRadius: radius,
           backgroundColor: bg,
         },
       ]}>
