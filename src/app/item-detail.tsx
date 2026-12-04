@@ -1,22 +1,35 @@
+import { BlurView } from 'expo-blur';
 import * as Calendar from 'expo-calendar';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Fragment } from 'react';
-import { Alert, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Fragment, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { AppButton } from '@/components/ui/appButton';
-import { glyphForCategory } from '@/components/ui/categoryIcon';
+import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/emptyState';
+import { GlassCard } from '@/components/ui/glassCard';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/iconButton';
+import { MaskedView } from '@/components/ui/maskedView';
 import { ProgressBar } from '@/components/ui/progressBar';
 import { StatusPill, type StatusTone } from '@/components/ui/statusPill';
-import { Surface } from '@/components/ui/surface';
-import { Elevation, IconSize, Layout, Radius, Spacing } from '@/constants/theme';
+import { IconSize, Layout, Mask, Radius, Spacing } from '@/constants/theme';
+import { useAuth, displayNameOf } from '@/hooks/use-auth';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { useItem } from '@/hooks/use-item';
 import {
@@ -28,6 +41,8 @@ import {
 import type { Item } from '@/utils/types';
 
 const DAY_MS = 86_400_000;
+// How far down the screen the title sits before the content begins (fraction of height).
+const REVEAL_RATIO = 0.46;
 
 // Warranty coverage math — kept out of render so the "now" lookup isn't impure.
 function coverageFor(detail: Item) {
@@ -50,8 +65,15 @@ function coverageFor(detail: Item) {
 export default function ItemDetail() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const isDark = useColorScheme() === 'dark';
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { item } = useItem();
+  const { user } = useAuth();
+  // The signed-in user's name, for the profile avatar's initials fallback.
+  const profileName = displayNameOf(user) || '?';
+  // Tap any amount to hide it (privacy); tap again to reveal.
+  const [priceHidden, setPriceHidden] = useState(false);
 
   const detail = item.find((entry) => entry.id === id) ?? null;
 
@@ -137,9 +159,13 @@ export default function ItemDetail() {
   // Warranty coverage, derived from purchase + warranty dates.
   const { warrantyAt, daysLeft, remaining, tone: coverageTone } = coverageFor(detail);
 
-  const facts: { label: string; value: string; icon: IconName }[] = [
+  const togglePrice = () => setPriceHidden((hidden) => !hidden);
+  // Four bold asterisks stand in for the amount while it's hidden.
+  const priceText = priceHidden ? '****' : formatPrice(detail.priceCents, detail.currency);
+
+  const facts: { label: string; value: string; icon: IconName; onPress?: () => void }[] = [
     { label: 'Purchased', value: formatDate(detail.purchaseDate) || '—', icon: 'calendar-outline' },
-    { label: 'Price', value: formatPrice(detail.priceCents, detail.currency), icon: 'cash-outline' },
+    { label: 'Price', value: priceText, icon: 'cash-outline', onPress: togglePrice },
     { label: 'Store', value: detail.store || '—', icon: 'storefront-outline' },
     { label: 'Quantity', value: String(detail.quantity ?? 1), icon: 'layers-outline' },
   ];
@@ -151,82 +177,188 @@ export default function ItemDetail() {
     { label: 'Reminder', value: `${detail.remindDaysBefore} days before` },
   ];
 
+  // Quick actions shown as a labelled icon row just under the title.
+  const quickActions: { label: string; icon: IconName; onPress: () => void }[] = [
+    {
+      label: 'Share',
+      icon: 'share-outline',
+      onPress: () =>
+        Share.share({
+          message: `${detail.name}${detail.brand ? ` · ${detail.brand}` : ''} — tracked in storr`,
+        }),
+    },
+    {
+      label: 'Edit',
+      icon: 'create-outline',
+      onPress: () => router.push({ pathname: '/add-item', params: { id: detail.id } }),
+    },
+    { label: 'Reminder', icon: 'alarm-outline', onPress: addReminderToCalendar },
+  ];
+
+  // The title/content starts this far down, leaving the sharp top of the photo visible.
+  const revealHeight = Math.round(screenHeight * REVEAL_RATIO);
+
+  // On iOS the cards are dark Liquid Glass, so their text goes light; on Android they
+  // fall back to normal solid light cards, so the usual dark theme text stays.
+  const onGlass = isLiquidGlassAvailable();
+  const cardText = onGlass ? '#FFFFFF' : theme.text;
+  const cardTextDim = onGlass ? 'rgba(255, 255, 255, 0.72)' : theme.textSecondary;
+  const cardTextFaint = onGlass ? 'rgba(255, 255, 255, 0.55)' : theme.textTertiary;
+  const cardBorder = onGlass ? 'rgba(255, 255, 255, 0.14)' : theme.border;
+
   return (
     <ThemedView style={styles.root}>
+      {/* Fixed, full-screen photo behind everything: it never scrolls. Sharp for the
+          top quarter, then the blur eases in and deepens toward the bottom. */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        {detail.imageUrl ? (
+          <>
+            <Image source={{ uri: detail.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <MaskedView
+              style={StyleSheet.absoluteFill}
+              maskElement={
+                // Clear for the top ~quarter, then a long ramp to fully frosted.
+                <LinearGradient
+                  colors={[Mask.transparent, Mask.transparent, Mask.opaque]}
+                  locations={[0, 0.24, 0.62]}
+                  style={StyleSheet.absoluteFill}
+                />
+              }>
+              <BlurView
+                intensity={70}
+                tint={isDark ? 'dark' : 'light'}
+                blurMethod="dimezisBlurViewSdk31Plus"
+                style={StyleSheet.absoluteFill}
+              />
+            </MaskedView>
+            {/* Soft darkening lower down so the white title stays legible. */}
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.5)']}
+              locations={[0.4, 0.95]}
+              style={StyleSheet.absoluteFill}
+            />
+          </>
+        ) : (
+          <LinearGradient
+            colors={[theme.heroStart, theme.heroEnd]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}>
+            <View style={[styles.orb, styles.orbA, { backgroundColor: theme.heroOverlay }]} />
+            <View style={[styles.orb, styles.orbB, { backgroundColor: theme.heroOverlay }]} />
+          </LinearGradient>
+        )}
+      </View>
+
+      {/* Only this scrolls — the photo underneath stays put. */}
       <ScrollView
+        style={styles.scroll}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xxl }}>
-        <LinearGradient
-          colors={[theme.heroStart, theme.heroEnd]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.hero, { paddingTop: insets.top + Spacing.sm }]}>
-          <View style={[styles.orb, styles.orbA, { backgroundColor: theme.heroOverlay }]} />
-          <View style={[styles.orb, styles.orbB, { backgroundColor: theme.heroOverlay }]} />
-          <View style={styles.heroBar}>
-            <IconButton icon="chevron-back" accessibilityLabel="Go back" variant="onHero" onPress={() => router.back()} />
-            <IconButton
-              icon="share-outline"
-              accessibilityLabel="Share item"
-              variant="onHero"
-              onPress={() =>
-                Share.share({
-                  message: `${detail.name}${detail.brand ? ` · ${detail.brand}` : ''} — tracked in storr`,
-                })
-              }
-            />
+        {/* Empty space that reveals the sharp top of the fixed photo. */}
+        <View style={{ height: revealHeight }} />
+
+        {/* Labelled liquid-glass actions, above the name. */}
+        <View style={styles.quickRow}>
+          {quickActions.map((quick) => (
+            <Pressable
+              key={quick.label}
+              style={styles.quickAction}
+              onPress={quick.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={quick.label}>
+              {onGlass ? (
+                <GlassView
+                  glassEffectStyle="regular"
+                  colorScheme="dark"
+                  isInteractive
+                  style={styles.quickCircle}>
+                  <Icon name={quick.icon} size={IconSize.md} color="#FFFFFF" />
+                </GlassView>
+              ) : (
+                <View style={[styles.quickCircle, styles.quickCircleFallback]}>
+                  <Icon name={quick.icon} size={IconSize.md} color="#FFFFFF" />
+                </View>
+              )}
+              <ThemedText type="caption" style={styles.onPhoto}>
+                {quick.label}
+              </ThemedText>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Item title + price, laid over the photo. */}
+        <View style={styles.heroTitle}>
+          <View style={styles.heroTitleText}>
+            <ThemedText type="title" style={styles.onPhoto} numberOfLines={2}>
+              {detail.name}
+            </ThemedText>
+            <ThemedText type="small" style={styles.onPhotoDim}>
+              {formatCategory(detail.category)}
+              {detail.brand ? ` · ${detail.brand}` : ''}
+            </ThemedText>
           </View>
-          <View style={[styles.heroArt, { backgroundColor: theme.heroOverlay }]}>
-            {detail.imageUrl ? (
-              <Image source={{ uri: detail.imageUrl }} style={styles.heroPhoto} contentFit="cover" />
-            ) : (
-              <Icon name={glyphForCategory(detail.category)} size={56} color={theme.onPrimary} />
-            )}
-          </View>
-        </LinearGradient>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={priceHidden ? 'Show price' : 'Hide price'}
+            onPress={togglePrice}
+            hitSlop={8}>
+            <ThemedText type="subtitle" style={styles.onPhoto}>
+              {priceText}
+            </ThemedText>
+          </Pressable>
+        </View>
 
         <View style={styles.content}>
-          <View style={styles.titleBlock}>
-            <View style={styles.titleText}>
-              <ThemedText type="title">{detail.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {formatCategory(detail.category)}
-                {detail.brand ? ` · ${detail.brand}` : ''}
-              </ThemedText>
-            </View>
-            <ThemedText type="subtitle">{formatPrice(detail.priceCents, detail.currency)}</ThemedText>
-          </View>
-
-          <Surface padding="none" style={styles.facts}>
+          <GlassCard padding="none" colorScheme="dark">
             <View style={styles.factsGrid}>
-              {facts.map((fact, index) => (
-                <Fragment key={fact.label}>
-                  <View
-                    style={[
-                      styles.fact,
-                      index % 2 === 0 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: theme.border },
-                      index < 2 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border },
-                    ]}>
-                    <Icon name={fact.icon} size={IconSize.sm} color={theme.textTertiary} />
-                    <ThemedText type="caption" themeColor="textSecondary">
+              {facts.map((fact, index) => {
+                const factStyle = [
+                  styles.fact,
+                  index % 2 === 0 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: cardBorder },
+                  index < 2 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: cardBorder },
+                ];
+                const content = (
+                  <>
+                    <Icon name={fact.icon} size={IconSize.sm} color={cardTextFaint} />
+                    <ThemedText type="caption" style={{ color: cardTextDim }}>
                       {fact.label}
                     </ThemedText>
-                    <ThemedText type="bodyMedium">{fact.value}</ThemedText>
-                  </View>
-                </Fragment>
-              ))}
+                    <ThemedText type="bodyMedium" style={{ color: cardText }}>
+                      {fact.value}
+                    </ThemedText>
+                  </>
+                );
+                return (
+                  <Fragment key={fact.label}>
+                    {fact.onPress ? (
+                      <Pressable
+                        style={factStyle}
+                        onPress={fact.onPress}
+                        accessibilityRole="button"
+                        accessibilityLabel={priceHidden ? 'Show price' : 'Hide price'}>
+                        {content}
+                      </Pressable>
+                    ) : (
+                      <View style={factStyle}>{content}</View>
+                    )}
+                  </Fragment>
+                );
+              })}
             </View>
-          </Surface>
+          </GlassCard>
 
           {warrantyAt && (
-            <Surface variant="tinted" style={styles.coverage}>
+            <GlassCard style={styles.coverage} colorScheme="dark">
               <View style={styles.coverageTop}>
                 <View style={[styles.coverageIcon, { backgroundColor: theme.card }]}>
                   <Icon name="shield-checkmark-outline" size={IconSize.md} color={theme.primary} />
                 </View>
                 <View style={styles.coverageText}>
-                  <ThemedText type="bodyMedium">Warranty</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText type="bodyMedium" style={{ color: cardText }}>
+                    Warranty
+                  </ThemedText>
+                  <ThemedText type="small" style={{ color: cardTextDim }}>
                     {daysLeft !== null && daysLeft > 0
                       ? `${daysLeft} days of coverage left`
                       : 'Coverage has ended'}
@@ -235,31 +367,33 @@ export default function ItemDetail() {
                 <StatusPill label={formatRelativeDate(detail.warrantyExpiresAt)} tone={coverageTone} dot />
               </View>
               <ProgressBar value={remaining} tone={coverageTone} />
-            </Surface>
+            </GlassCard>
           )}
 
           {detail.expiryDate && (
-            <Surface variant="tinted" style={styles.coverage}>
+            <GlassCard style={styles.coverage} colorScheme="dark">
               <View style={styles.coverageTop}>
                 <View style={[styles.coverageIcon, { backgroundColor: theme.card }]}>
                   <Icon name="time-outline" size={IconSize.md} color={theme.coral} />
                 </View>
                 <View style={styles.coverageText}>
-                  <ThemedText type="bodyMedium">Expires</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText type="bodyMedium" style={{ color: cardText }}>
+                    Expires
+                  </ThemedText>
+                  <ThemedText type="small" style={{ color: cardTextDim }}>
                     {formatDate(detail.expiryDate)}
                   </ThemedText>
                 </View>
                 <StatusPill label={formatRelativeDate(detail.expiryDate)} tone="warning" dot />
               </View>
-            </Surface>
+            </GlassCard>
           )}
 
           <View style={styles.section}>
-            <ThemedText type="label" themeColor="textTertiary" style={styles.sectionLabel}>
+            <ThemedText type="label" style={[styles.sectionLabel, styles.onPhotoDim]}>
               Details
             </ThemedText>
-            <Surface padding="none">
+            <GlassCard padding="none" colorScheme="dark">
               {details.map((row, index) => (
                 <View
                   key={row.label}
@@ -267,50 +401,68 @@ export default function ItemDetail() {
                     styles.detailRow,
                     index < details.length - 1 && {
                       borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: theme.border,
+                      borderBottomColor: cardBorder,
                     },
                   ]}>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText type="small" style={{ color: cardTextDim }}>
                     {row.label}
                   </ThemedText>
-                  <ThemedText type="small" numberOfLines={1} style={styles.detailValue}>
+                  <ThemedText
+                    type="small"
+                    numberOfLines={1}
+                    style={[styles.detailValue, { color: cardText }]}>
                     {row.value}
                   </ThemedText>
                 </View>
               ))}
-            </Surface>
+            </GlassCard>
           </View>
 
           {detail.notes ? (
             <View style={styles.section}>
-              <ThemedText type="label" themeColor="textTertiary" style={styles.sectionLabel}>
+              <ThemedText type="label" style={[styles.sectionLabel, styles.onPhotoDim]}>
                 Notes
               </ThemedText>
-              <Surface>
-                <ThemedText type="small" themeColor="textSecondary">
+              <GlassCard colorScheme="dark">
+                <ThemedText type="small" style={{ color: cardTextDim }}>
                   {detail.notes}
                 </ThemedText>
-              </Surface>
+              </GlassCard>
             </View>
           ) : null}
-
-          <View style={styles.actions}>
-            <AppButton
-              label="Edit"
-              icon="create-outline"
-              variant="secondary"
-              style={styles.action}
-              onPress={() => router.push({ pathname: '/add-item', params: { id: detail.id } })}
-            />
-            <AppButton
-              label="Set reminder"
-              icon="alarm-outline"
-              style={styles.action}
-              onPress={addReminderToCalendar}
-            />
-          </View>
         </View>
       </ScrollView>
+
+      {/* Fixed top chrome over the photo: back (left) · share (centre) · profile (right). */}
+      <View
+        style={[styles.heroBar, { top: insets.top + Spacing.sm }]}
+        pointerEvents="box-none">
+        {onGlass ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            hitSlop={6}>
+            <GlassView
+              glassEffectStyle="regular"
+              colorScheme="dark"
+              isInteractive
+              style={styles.glassIconButton}>
+              <Icon name="chevron-back" size={IconSize.md} color="#FFFFFF" />
+            </GlassView>
+          </Pressable>
+        ) : (
+          <IconButton icon="chevron-back" accessibilityLabel="Go back" variant="onHero" onPress={() => router.back()} />
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Your profile"
+          onPress={() => router.push('/profile')}
+          hitSlop={6}
+          style={styles.avatarRing}>
+          <Avatar name={profileName} size={38} uri={user?.avatarUrl} />
+        </Pressable>
+      </View>
     </ThemedView>
   );
 }
@@ -319,33 +471,60 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  hero: {
-    alignItems: 'center',
-    paddingBottom: Spacing.xxxl,
-    borderBottomLeftRadius: Radius.xl,
-    borderBottomRightRadius: Radius.xl,
-    overflow: 'hidden',
-    ...Elevation.hero,
+  scroll: {
+    flex: 1,
+    // Transparent so the fixed photo shows through behind the content.
+    backgroundColor: 'transparent',
   },
   heroBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     width: '100%',
     maxWidth: Layout.maxContentWidth,
+    alignSelf: 'center',
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Layout.screenPadding,
-    marginBottom: Spacing.xl,
   },
-  heroArt: {
-    width: 128,
-    height: 128,
-    borderRadius: Radius.xl,
+  // Liquid-glass back button (iOS); matches the standard 40pt icon button size.
+  glassIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  heroPhoto: {
+  // A thin light ring lifts the avatar off the photo behind it.
+  avatarRing: {
+    borderRadius: Radius.pill,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.6)',
+    overflow: 'hidden',
+  },
+  heroTitle: {
     width: '100%',
-    height: '100%',
+    maxWidth: Layout.maxContentWidth,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: Spacing.lg,
+    paddingHorizontal: Layout.screenPadding,
+    paddingBottom: Spacing.lg,
+  },
+  heroTitleText: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  // White text over the photo (independent of light/dark theme).
+  onPhoto: {
+    color: '#FFFFFF',
+  },
+  onPhotoDim: {
+    color: 'rgba(255, 255, 255, 0.82)',
   },
   orb: {
     position: 'absolute',
@@ -368,21 +547,7 @@ const styles = StyleSheet.create({
     maxWidth: Layout.maxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: Layout.screenPadding,
-    paddingTop: Spacing.xxl,
     gap: Spacing.xl,
-  },
-  titleBlock: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: Spacing.lg,
-  },
-  titleText: {
-    flex: 1,
-    gap: Spacing.sm,
-  },
-  facts: {
-    marginTop: Spacing.xs,
   },
   factsGrid: {
     flexDirection: 'row',
@@ -430,12 +595,32 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
-  actions: {
+  quickRow: {
+    width: '100%',
+    maxWidth: Layout.maxContentWidth,
+    alignSelf: 'center',
     flexDirection: 'row',
-    gap: Spacing.md,
-    marginTop: Spacing.sm,
+    justifyContent: 'center',
+    gap: Spacing.xxl,
+    paddingHorizontal: Layout.screenPadding,
+    marginBottom: Spacing.lg,
   },
-  action: {
-    flex: 1,
+  quickAction: {
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  quickCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  // Android / no-glass fill: a dark translucent circle behind the white icon.
+  quickCircleFallback: {
+    backgroundColor: 'rgba(0, 0, 0, 0.32)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
 });

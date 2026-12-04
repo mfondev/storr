@@ -25,7 +25,7 @@ export class PhotoPermissionError extends Error {
  */
 export async function pickPhotoDataUri(
   source: PhotoSource,
-  options?: { aspect?: [number, number] },
+  options?: { aspect?: [number, number]; allowsEditing?: boolean },
 ): Promise<string | null> {
   // 1. Ask for the matching permission (camera vs. media library).
   const permission =
@@ -37,13 +37,16 @@ export async function pickPhotoDataUri(
   }
 
   // 2. Open the camera or the library. base64 so we can store it without a file
-  //    server; allowsEditing lets the user crop (square for avatars).
+  //    server. allowsEditing lets the user crop (square for avatars); turn it off to
+  //    keep the photo's natural shape — iOS always crops to a square when editing is on,
+  //    regardless of `aspect`, so a portrait photo needs editing off.
+  const allowsEditing = options?.allowsEditing ?? true;
   const settings: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],
-    allowsEditing: true,
+    allowsEditing,
     quality: 0.4,
     base64: true,
-    ...(options?.aspect ? { aspect: options.aspect } : {}),
+    ...(allowsEditing && options?.aspect ? { aspect: options.aspect } : {}),
   };
   const result =
     source === 'camera'
