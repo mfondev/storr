@@ -41,7 +41,7 @@ export default function RecentItems({ items }: { items: Item[] }) {
                 </ThemedText>
               </View>
             }
-            leading={<CategoryIcon category={item.category} />}
+            leading={<CategoryIcon category={item.category} imageUrl={item.imageUrl} />}
             trailing={
               item.warrantyExpiresAt && (
                 <StatusPill label={formatRelativeDate(item.warrantyExpiresAt)} />
