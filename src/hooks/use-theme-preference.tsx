@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useColorScheme as useSystemColorScheme } from 'react-native';
+import { Appearance, useColorScheme as useSystemColorScheme } from 'react-native';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -42,6 +42,14 @@ export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
     setPreferenceState(next);
     SecureStore.setItemAsync(PREFERENCE_KEY, next).catch(() => {});
   }, []);
+
+  // Force the whole app's native interface style to match the choice. Without
+  // this, native surfaces that read the OS trait directly — the iOS tab bar and
+  // status bar — stay on the system scheme even when the app is set to Dark or
+  // Light. 'auto' clears the override so 'system' follows the device again.
+  useEffect(() => {
+    Appearance.setColorScheme(preference === 'system' ? 'auto' : preference);
+  }, [preference]);
 
   const colorScheme: 'light' | 'dark' =
     preference === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : preference;

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { imageSource } from "./shared.ts";
+
 // Mirrors the Category enum in schema.prisma.
 export const categoryEnum = z.enum([
   "ELECTRONICS",
@@ -7,6 +9,8 @@ export const categoryEnum = z.enum([
   "WORK",
   "FOOD",
   "PERSONAL_CARE",
+  "VEHICLE",
+  "CLOTHING",
   "OTHER",
 ]);
 
@@ -36,7 +40,8 @@ export const createItemSchema = z.object({
   // device / scan / media
   serialNumber: z.string().max(200).nullish(),
   barcode: z.string().max(200).nullish(),
-  imageUrl: z.url().nullish(),
+  // A captured/picked photo arrives as a base64 data URI, not a plain URL.
+  imageUrl: imageSource.nullish(),
   receiptUrl: z.url().nullish(),
 
   // reminders

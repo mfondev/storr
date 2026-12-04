@@ -103,7 +103,7 @@ export default function Inventory() {
                     </ThemedText>
                   </View>
                 }
-                leading={<CategoryIcon category={entry.category} />}
+                leading={<CategoryIcon category={entry.category} imageUrl={entry.imageUrl} />}
                 trailing={
                   entry.warrantyExpiresAt && (
                     <StatusPill label={formatRelativeDate(entry.warrantyExpiresAt)} />

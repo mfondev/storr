@@ -24,6 +24,7 @@ type ActivityEntry = {
   title: string;
   detail: string;
   price: string;
+  imageUrl?: string | null;
 };
 
 type ActivityGroup = { label: string; entries: ActivityEntry[] };
@@ -61,6 +62,7 @@ function buildGroups(items: Item[]): ActivityGroup[] {
       title: it.name,
       detail: `Added · ${formatTime(it.createdAt)}`,
       price: formatPrice(it.priceCents, it.currency),
+      imageUrl: it.imageUrl,
     };
     const last = groups[groups.length - 1];
     const label = bucketLabel(it.createdAt);
@@ -162,7 +164,7 @@ export default function Activity() {
                     },
                     pressed && { backgroundColor: theme.backgroundElement },
                   ]}>
-                  <CategoryIcon category={entry.category} size={40} />
+                  <CategoryIcon category={entry.category} size={40} imageUrl={entry.imageUrl} />
                   <View style={styles.body}>
                     <ThemedText type="bodyMedium" numberOfLines={1}>
                       {entry.title}

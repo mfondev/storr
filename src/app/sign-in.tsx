@@ -111,6 +111,14 @@ export default function SignIn() {
         />
       </View>
 
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/forgot-password')}
+        hitSlop={8}
+        style={styles.forgotRow}>
+        <ThemedText type="linkPrimary">Forgot password?</ThemedText>
+      </Pressable>
+
       {(errorMessage ?? googleError) && (
         <ThemedText type="small" themeColor="coral" style={styles.error}>
           {errorMessage ?? googleError}
@@ -160,6 +168,10 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: Spacing.xl,
+  },
+  forgotRow: {
+    alignSelf: 'flex-end',
+    marginTop: Spacing.md,
   },
   error: {
     marginTop: Spacing.xxxl,

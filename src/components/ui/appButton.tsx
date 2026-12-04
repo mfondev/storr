@@ -117,11 +117,15 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodySemiBold,
     fontSize: 16,
     lineHeight: 20,
+    // A hair of horizontal room so the font's last glyph isn't clipped (e.g. the
+    // "n" in "Sign in") when the text sits flush to its measured width.
+    paddingHorizontal: Spacing.xxs,
   },
   labelMd: {
     fontFamily: Fonts.bodySemiBold,
     fontSize: 14,
     lineHeight: 18,
+    paddingHorizontal: Spacing.xxs,
   },
   pressed: {
     opacity: 0.88,

@@ -88,6 +88,7 @@ function RootNavigator() {
           <Stack.Screen name="about" />
           <Stack.Screen name="subscription" />
           <Stack.Screen name="appearance" />
+          <Stack.Screen name="edit-profile" />
         </Stack.Protected>
 
         {/* First launch only: onboarding, until they've seen it once. */}
@@ -99,6 +100,7 @@ function RootNavigator() {
         <Stack.Protected guard={isLoggedIn !== true}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="sign-up" />
+          <Stack.Screen name="forgot-password" />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
@@ -107,8 +109,6 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    // Required by react-native-gesture-handler v3: every gesture component
-    // (e.g. the home carousel's ScrollView) must sit under this root view.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ExpoStripeProvider>
         <ThemePreferenceProvider>
