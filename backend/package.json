@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "nodemon",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "prisma:generate": "prisma generate --config prisma7.config.ts",
+    "postinstall": "prisma generate --config prisma7.config.ts"
   },
   "keywords": [],
   "author": "",
