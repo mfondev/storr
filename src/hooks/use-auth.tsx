@@ -23,6 +23,8 @@ type AuthState = {
   signIn: (token: string, user: AuthUser) => Promise<void>;
   signOut: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
+  /** Replace the stored user after a profile edit (keeps the same session). */
+  updateUser: (user: AuthUser) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -101,6 +103,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: signOutLocally,
       completeOnboarding,
+      updateUser: async (nextUser: AuthUser) => {
+        await SecureStore.setItemAsync(USER_KEY, JSON.stringify(nextUser));
+        setUser(nextUser);
+      },
     }),
     [isLoggedIn, user, hasOnboarded, signOutLocally, completeOnboarding],
   );

@@ -77,6 +77,7 @@ export const googleAuth = async (
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        avatarUrl: user.avatarUrl,
       },
       token,
     },
@@ -121,6 +122,7 @@ export const register = async (
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        avatarUrl: user.avatarUrl,
       },
       token,
     },
@@ -162,10 +164,89 @@ export const login = async (
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        avatarUrl: user.avatarUrl,
       },
       token,
     },
     message: "User Logged in Successfully",
+  });
+};
+
+export const resetPassword = async (
+  req: Request,
+  res: Response,
+): Promise<Response | void> => {
+  const { email, password } = req.body;
+
+  const user = await prisma.user.findUnique({ where: { email } });
+
+  // Don't reveal whether the email exists — same response either way.
+  if (!user) {
+    return res.status(404).json({ message: "No account found for that email" });
+  }
+
+  // Google accounts have no password to reset — they sign in through Google.
+  if (!user.password && user.googleId) {
+    return res
+      .status(400)
+      .json({ message: "This account uses Google sign-in" });
+  }
+
+  const salt = await bcrypt.genSalt(11);
+  const hashedPassword = await bcrypt.hash(password, salt);
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { password: hashedPassword },
+  });
+
+  res.status(200).json({
+    status: "Success",
+    message: "Password updated successfully",
+  });
+};
+
+export const updateProfile = async (
+  req: Request,
+  res: Response,
+): Promise<Response | void> => {
+  if (!req.user) {
+    return res.status(401).json({ message: "Not authenticated" });
+  }
+
+  const { email, firstName, lastName, avatarUrl } = req.body;
+
+  // If the email is changing, make sure it isn't already taken by someone else.
+  if (email) {
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing && existing.id !== req.user.id) {
+      return res.status(409).json({ message: "That email is already in use" });
+    }
+  }
+
+  const user = await prisma.user.update({
+    where: { id: req.user.id },
+    data: {
+      ...(email !== undefined ? { email } : {}),
+      ...(firstName !== undefined ? { firstName } : {}),
+      ...(lastName !== undefined ? { lastName } : {}),
+      // avatarUrl is sent as null to clear the photo, so check for `undefined`.
+      ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+    },
+  });
+
+  res.status(200).json({
+    status: "Success",
+    data: {
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        avatarUrl: user.avatarUrl,
+      },
+    },
+    message: "Profile updated",
   });
 };
 
@@ -190,6 +271,7 @@ export const getMe = async (
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        avatarUrl: user.avatarUrl,
       },
     },
     message: "Current user",

@@ -62,6 +62,50 @@ const googleSignIn = async (idToken: string): Promise<AuthResponse> => {
   }
 };
 
+/** Set a new password for an account, identified by its email (direct reset). */
+const resetPassword = async (data: {
+  email: string;
+  password: string;
+}): Promise<void> => {
+  try {
+    await authInstance.post("/auth/reset-password", data);
+  } catch (error) {
+    if (error instanceof AxiosError) {
+      throw new Error(
+        error.response?.data?.message ||
+          "Could not reset your password. Please try again.",
+      );
+    } else {
+      throw new Error("An unexpected error occurred.");
+    }
+  }
+};
+
+/** Update the signed-in user's profile (name / email) and return the new user. */
+const updateProfile = async (data: {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  // A new photo (data URI), or null to remove the current one.
+  avatarUrl?: string | null;
+}): Promise<AuthUser> => {
+  try {
+    const response: AxiosResponse = await axiosInstance.patch(
+      "/auth/me",
+      data,
+    );
+    return response.data.data.user;
+  } catch (error) {
+    if (error instanceof AxiosError) {
+      throw new Error(
+        error.response?.data?.message || "Could not update your profile.",
+      );
+    } else {
+      throw new Error("An unexpected error occurred.");
+    }
+  }
+};
+
 async function save(key: string, value: string) {
   await SecureStore.setItemAsync(key, value);
 }
@@ -99,4 +143,13 @@ const getCurrentUser = async (): Promise<AuthUser> => {
   }
 };
 
-export { registerUser, loginUser, googleSignIn, save, getUser, getCurrentUser };
+export {
+  registerUser,
+  loginUser,
+  googleSignIn,
+  resetPassword,
+  updateProfile,
+  save,
+  getUser,
+  getCurrentUser,
+};

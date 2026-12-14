@@ -10,6 +10,7 @@ import { ScreenHeader } from '@/components/ui/screenHeader';
 import { StatusPill } from '@/components/ui/statusPill';
 import { IconSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { stripeCheckOut } from '@/utils/stripe';
 
 type Plan = 'monthly' | 'yearly';
 
@@ -37,6 +38,21 @@ const FEATURES: { icon: IconName; text: string }[] = [
 export default function Subscription() {
   const theme = useTheme();
   const [plan, setPlan] = useState<Plan>('yearly');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Kick off Stripe Checkout for the selected plan and surface any failure.
+  const handleSubscribe = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      await stripeCheckOut(plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <Screen
@@ -46,10 +62,14 @@ export default function Subscription() {
           <AppButton
             label="Start 7-day free trial"
             icon="sparkles"
-            onPress={() => {
-              // UI only for now — billing is wired up later.
-            }}
+            loading={loading}
+            onPress={handleSubscribe}
           />
+          {error && (
+            <ThemedText type="caption" themeColor="coral" style={styles.fine}>
+              {error}
+            </ThemedText>
+          )}
           <ThemedText type="caption" themeColor="textTertiary" style={styles.fine}>
             {plan === 'yearly' ? '₦39,900/year after trial' : '₦4,900/month after trial'} · Cancel anytime
           </ThemedText>
