@@ -1,10 +1,27 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { IconSize, Radius, Spacing, type ThemeColor } from '@/constants/theme';
+import {
+  Elevation,
+  IconSize,
+  Mask,
+  Radius,
+  Spacing,
+  type ThemeColor,
+} from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { tapLight } from '@/utils/haptics';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type QuickAction = {
   label: string;
@@ -22,29 +39,60 @@ const ACTIONS: QuickAction[] = [
   { label: 'Activity', icon: 'pulse', href: '/activity', tint: 'coralTint', fg: 'coral' },
 ];
 
-export default function QuickActions() {
+/** A single quick-action tile: glossy badge, label, soft lift, springy press. */
+function QuickActionCard({ action, index }: { action: QuickAction; index: number }) {
   const theme = useTheme();
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
+    // Stagger the tiles in so the row assembles itself on first paint.
+    <Animated.View style={styles.cell} entering={FadeInDown.duration(360).delay(index * 70)}>
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityLabel={action.label}
+        onPressIn={() => {
+          // Spring down on touch — the recoil reads as tactile rather than a flat opacity dip.
+          scale.value = withSpring(0.95, { damping: 16, stiffness: 320 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, { damping: 16, stiffness: 320 });
+        }}
+        onPress={() => {
+          tapLight();
+          router.push(action.href);
+        }}
+        style={[
+          styles.action,
+          { backgroundColor: theme.card, borderColor: theme.border },
+          Elevation.soft,
+          animatedStyle,
+        ]}>
+        <View style={[styles.badge, { backgroundColor: theme[action.tint] }]}>
+          {/* Top-down white sheen gives the badge a lit, glassy surface. */}
+          <LinearGradient
+            colors={[theme.heroOverlay, Mask.transparent]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <Icon name={action.icon} size={IconSize.lg} color={theme[action.fg]} />
+        </View>
+        <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+          {action.label}
+        </ThemedText>
+      </AnimatedPressable>
+    </Animated.View>
+  );
+}
+
+export default function QuickActions() {
+  return (
     <View style={styles.row}>
-      {ACTIONS.map((action) => (
-        <Pressable
-          key={action.label}
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-          onPress={() => router.push(action.href)}
-          style={({ pressed }) => [
-            styles.action,
-            { backgroundColor: theme.card, borderColor: theme.border },
-            pressed && styles.pressed,
-          ]}>
-          <View style={[styles.badge, { backgroundColor: theme[action.tint] }]}>
-            <Icon name={action.icon} size={IconSize.md} color={theme[action.fg]} />
-          </View>
-          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
-            {action.label}
-          </ThemedText>
-        </Pressable>
+      {ACTIONS.map((action, index) => (
+        <QuickActionCard key={action.label} action={action} index={index} />
       ))}
     </View>
   );
@@ -53,26 +101,25 @@ export default function QuickActions() {
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: Spacing.sm,
+    gap: Spacing.md,
     marginTop: Spacing.xxl,
   },
-  action: {
+  cell: {
     flex: 1,
+  },
+  action: {
     alignItems: 'center',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.lg,
+    gap: Spacing.md,
+    paddingVertical: Spacing.xl,
     borderWidth: 1,
     borderRadius: Radius.lg,
   },
   badge: {
-    width: 44,
-    height: 44,
+    width: 52,
+    height: 52,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.97 }],
+    overflow: 'hidden',
   },
 });
