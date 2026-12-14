@@ -15,6 +15,7 @@ import {
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { ThemedText } from '@/components/themed-text';
+import { CountUp } from '@/components/ui/countUp';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { IconSize, Layout, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,7 +29,7 @@ type HomeCardsProps = {
 type CardData = {
   key: string;
   label: string;
-  value: string;
+  value: number;
   caption: string;
   icon: IconName;
   colors: readonly [string, string];
@@ -74,9 +75,8 @@ const HeroCard = memo(function HeroCard({
           <View style={[styles.chip, { backgroundColor: theme.heroOverlay }]} />
 
           <View style={styles.cardBottom}>
-            <ThemedText type="display" style={{ color: theme.onPrimary }}>
-              {card.value}
-            </ThemedText>
+            <CountUp type="display" value={card.value} style={{ color: theme.onPrimary }} />
+
             <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
               {card.label}
             </ThemedText>
@@ -103,7 +103,7 @@ export default function HomeCards({ items, covered, expiring }: HomeCardsProps) 
       {
         key: 'items',
         label: 'Items tracked',
-        value: String(items),
+        value: items,
         caption: items === 1 ? '1 item in your storr' : `${items} items in your storr`,
         icon: 'cube-outline',
         colors: [theme.heroStart, theme.heroEnd],
@@ -112,7 +112,7 @@ export default function HomeCards({ items, covered, expiring }: HomeCardsProps) 
       {
         key: 'covered',
         label: 'Under warranty',
-        value: String(covered),
+        value: covered,
         caption: 'items with active coverage',
         icon: 'shield-checkmark-outline',
         colors: [theme.primary, theme.primaryStrong],
@@ -121,7 +121,7 @@ export default function HomeCards({ items, covered, expiring }: HomeCardsProps) 
       {
         key: 'expiring',
         label: 'Expiring soon',
-        value: String(expiring),
+        value: expiring,
         caption: 'within the next 30 days',
         icon: 'alarm-outline',
         colors: [theme.amber, theme.coral],
