@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   View,
@@ -20,12 +21,15 @@ import { ScreenHeader } from "@/components/ui/screenHeader";
 import { IconSize, Radius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useItem } from "@/hooks/use-item";
+import { error as hapticError, success as hapticSuccess, warning as hapticWarning } from "@/utils/haptics";
 import {
   PhotoPermissionError,
   pickPhotoDataUri,
+  pickPhotoFileUri,
   presentPhotoMenu,
   type PhotoSource,
 } from "@/utils/photo";
+import { scanReceipt } from "@/utils/ocr";
 import { takePendingBarcode } from "@/utils/scanBridge";
 import { type Item } from "@/utils/types";
 
@@ -153,6 +157,7 @@ export default function AddItem() {
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
+  const [scanningReceipt, setScanningReceipt] = useState(false);
 
   // When the scanner closes, pick up the barcode it read.
   useFocusEffect(
@@ -187,6 +192,53 @@ export default function AddItem() {
       onPick: handlePickPhoto,
       onRemove: imageUri ? () => setImageUri(null) : undefined,
     });
+  };
+
+  // Capture a receipt, read it on-device, and autofill price + purchase date.
+  const handleScanReceipt = async (source: PhotoSource) => {
+    setError(null);
+    setScanningReceipt(true);
+    try {
+      const uri = await pickPhotoFileUri(source);
+      if (!uri) return;
+      const fields = await scanReceipt(uri);
+      if (!fields) {
+        setError(
+          "Receipt scanning needs a dev build of the app — it isn't available in Expo Go or on web.",
+        );
+        return;
+      }
+      let filled = 0;
+      if (fields.priceCents != null) {
+        setPrice((fields.priceCents / 100).toFixed(2));
+        clearError("price");
+        filled += 1;
+      }
+      if (fields.purchaseDate) {
+        setPurchaseDate(fields.purchaseDate);
+        clearError("purchaseDate");
+        filled += 1;
+      }
+      if (filled === 0) {
+        hapticWarning();
+        setError("Couldn't read a price or date from that receipt. Enter them manually.");
+      } else {
+        hapticSuccess();
+      }
+    } catch (err) {
+      setError(
+        err instanceof PhotoPermissionError
+          ? err.message
+          : "Could not scan the receipt. Please try again.",
+      );
+    } finally {
+      setScanningReceipt(false);
+    }
+  };
+
+  // Ask camera vs. library, then scan the chosen image.
+  const openReceiptScan = () => {
+    presentPhotoMenu({ onPick: handleScanReceipt });
   };
 
   // Remember the latest field values (for stashing on close) and whether we saved.
@@ -272,6 +324,7 @@ export default function AddItem() {
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) {
+      hapticWarning();
       setError("Please complete the required fields.");
       return;
     }
@@ -314,9 +367,11 @@ export default function AddItem() {
 
       // Confirm, then close so the change shows on the list behind.
       saved.current = true; // so the draft is cleared, not restored, on close
+      hapticSuccess();
       setSuccess(true);
       setTimeout(() => router.back(), 900);
     } catch (err) {
+      hapticError();
       setError(
         err instanceof Error
           ? err.message
@@ -376,6 +431,9 @@ export default function AddItem() {
         />
         <ScanTile onPress={openScanner} />
       </View>
+
+      {/* Snap a receipt to autofill price and purchase date (on-device OCR). */}
+      <ReceiptTile onPress={openReceiptScan} scanning={scanningReceipt} />
 
       <Section label="Details">
         <InputField
@@ -650,6 +708,40 @@ function CaptureTile({
       <ThemedText type="smallBold" style={{ color: theme.primary }}>
         {label}
       </ThemedText>
+    </Pressable>
+  );
+}
+
+function ReceiptTile({ onPress, scanning }: { onPress: () => void; scanning: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Scan receipt"
+      disabled={scanning}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.receiptTile,
+        { backgroundColor: theme.card, borderColor: theme.border },
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={[styles.scanIcon, { backgroundColor: theme.amberTint }]}>
+        {scanning ? (
+          <ActivityIndicator color={theme.amber} />
+        ) : (
+          <Icon name="receipt-outline" size={IconSize.lg} color={theme.amber} />
+        )}
+      </View>
+      <View style={styles.scanText}>
+        <ThemedText type="bodyMedium">
+          {scanning ? "Reading receipt…" : "Scan receipt"}
+        </ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">
+          Autofill price and purchase date
+        </ThemedText>
+      </View>
+      <Icon name="chevron-forward" size={IconSize.sm} color={theme.textTertiary} />
     </Pressable>
   );
 }
@@ -956,6 +1048,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
+  },
+  receiptTile: {
+    marginTop: Spacing.md,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
   },
   scanIcon: {
     width: 44,

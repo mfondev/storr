@@ -63,6 +63,34 @@ export async function pickPhotoDataUri(
 }
 
 /**
+ * Take or pick a photo and return its local file URI (not a data URI). Needed by
+ * on-device OCR, which reads a file path rather than base64. Returns null if the
+ * user cancels; throws PhotoPermissionError if access is denied.
+ */
+export async function pickPhotoFileUri(source: PhotoSource): Promise<string | null> {
+  const permission =
+    source === 'camera'
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!permission.granted) {
+    throw new PhotoPermissionError(source);
+  }
+
+  const settings: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'],
+    allowsEditing: false,
+    quality: 0.6,
+  };
+  const result =
+    source === 'camera'
+      ? await ImagePicker.launchCameraAsync(settings)
+      : await ImagePicker.launchImageLibraryAsync(settings);
+
+  if (result.canceled || result.assets.length === 0) return null;
+  return result.assets[0].uri;
+}
+
+/**
  * Show the native "Take photo / Choose from library / Remove" menu. The caller
  * handles each choice — this only presents the options.
  */
