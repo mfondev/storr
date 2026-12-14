@@ -10,12 +10,42 @@ export function formatDate(value: string | Date | null | undefined): string {
   });
 }
 
+/**
+ * Preferred symbols for the currencies we show. React Native's Intl (Hermes)
+ * often falls back to the ISO code (e.g. "NGN 374.00") instead of the glyph, so
+ * we render the symbol ourselves for these and let Intl handle the grouping.
+ */
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  NGN: '₦',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  GHS: '₵',
+  KES: 'KSh',
+  ZAR: 'R',
+  INR: '₹',
+  JPY: '¥',
+  CNY: '¥',
+};
+
 /** Format integer minor units as a currency amount, e.g. (37400, "NGN") -> "₦374.00". */
 export function formatPrice(
   cents: number | null | undefined,
   currency: string = 'NGN',
 ): string {
   const amount = (cents ?? 0) / 100;
+  const symbol = CURRENCY_SYMBOLS[currency.toUpperCase()];
+
+  // Known currency: prepend the glyph to a grouped number so the symbol is
+  // consistent across platforms (not the ISO code Hermes sometimes emits).
+  if (symbol) {
+    const number = new Intl.NumberFormat(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+    return `${symbol}${number}`;
+  }
+
   try {
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
