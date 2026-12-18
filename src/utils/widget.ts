@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 import { Colors } from '@/constants/theme';
@@ -89,16 +90,18 @@ function buildProps(items: Item[]): LapseWidgetProps {
  */
 export function syncLapseWidget(items: Item[]): void {
   if (Platform.OS !== 'ios') return;
+  // No-throw check: returns null in any binary WITHOUT the native module (Expo
+  // Go, or a dev build predating expo-widgets). This MUST come before importing
+  // the widget, because expo-widgets throws at module load when the native
+  // module is missing — and a dynamic import() is evaluated synchronously here.
+  if (requireOptionalNativeModule('ExpoWidgets') == null) return;
   const props = buildProps(items);
-  // Load the widget module lazily. In a binary WITHOUT the native ExpoWidgets
-  // module (Expo Go, or a dev build made before expo-widgets was added) this
-  // import rejects and we ignore it, instead of crashing the app at startup.
   import('@/widgets/lapse')
     .then((module) => {
       module.default.updateSnapshot(props);
       module.default.reload();
     })
     .catch(() => {
-      // No native widget module / extension present — skip silently.
+      // Widget extension not installed yet — skip silently.
     });
 }

@@ -103,7 +103,7 @@ function StorrLapse(props: LapseWidgetProps, environment: WidgetEnvironment) {
   );
 }
 
-export default createWidget<LapseWidgetProps>('StorrLapse', StorrLapse, {
+export default createWidget<LapseWidgetProps>('Storr', StorrLapse, {
   empty: true,
   name: '',
   status: '',
