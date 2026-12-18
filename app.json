@@ -42,7 +42,8 @@
         "expo-build-properties",
         {
           "ios": {
-            "useFrameworks": "dynamic"
+            "useFrameworks": "dynamic",
+            "deploymentTarget": "16.4"
           }
         }
       ],
@@ -90,7 +91,24 @@
       "@react-native-community/datetimepicker",
       "expo-web-browser",
       "expo-image",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.com.atauba.storr",
+          "widgets": [
+            {
+              "name": "StorrLapse",
+              "displayName": "Next to lapse",
+              "description": "The next warranty or expiry about to lapse.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "initialLayout": "src/widgets/lapse.tsx"
+              }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

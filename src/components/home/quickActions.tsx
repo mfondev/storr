@@ -44,7 +44,7 @@ function QuickActionCard({ action, index }: { action: QuickAction; index: number
   const theme = useTheme();
   const scale = useSharedValue(1);
 
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
   return (
     // Stagger the tiles in so the row assembles itself on first paint.
@@ -54,10 +54,11 @@ function QuickActionCard({ action, index }: { action: QuickAction; index: number
         accessibilityLabel={action.label}
         onPressIn={() => {
           // Spring down on touch — the recoil reads as tactile rather than a flat opacity dip.
-          scale.value = withSpring(0.95, { damping: 16, stiffness: 320 });
+          // .set()/.get() (not .value) keep reanimated happy with the React Compiler.
+          scale.set(withSpring(0.95, { damping: 16, stiffness: 320 }));
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, { damping: 16, stiffness: 320 });
+          scale.set(withSpring(1, { damping: 16, stiffness: 320 }));
         }}
         onPress={() => {
           tapLight();

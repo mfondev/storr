@@ -50,6 +50,7 @@ export default function RecentItems({ items }: { items: Item[] }) {
             chevron
             onPress={() => router.push({ pathname: '/item-detail', params: { id: item.id } })}
             isLast={index === recent.length - 1}
+            index={index}
           />
         ))}
       </Surface>

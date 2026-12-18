@@ -4,6 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { IconSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { selection } from '@/utils/haptics';
 
 type ChipProps = {
   label: string;
@@ -22,7 +23,13 @@ export function Chip({ label, selected = false, onPress, icon, count }: ChipProp
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={
+        onPress &&
+        (() => {
+          selection();
+          onPress();
+        })
+      }
       disabled={!onPress}
       style={({ pressed }) => [
         styles.chip,

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
@@ -18,6 +19,12 @@ type ListRowProps = {
   chevron?: boolean;
   /** Suppresses the divider under the last row of a group. */
   isLast?: boolean;
+  /**
+   * Position in its list. When set, the row fades and slides up on mount,
+   * staggered by position so a group animates in one after another. Omit it
+   * (the default) for rows that shouldn't animate.
+   */
+  index?: number;
 };
 
 /** A row inside a grouped `Surface` list: leading · title/subtitle · trailing. */
@@ -29,10 +36,17 @@ export function ListRow({
   onPress,
   chevron = false,
   isLast = false,
+  index,
 }: ListRowProps) {
   const theme = useTheme();
 
+  // 55 ms between rows gives a readable cascade without feeling slow; capped so
+  // a long list's last rows don't wait seconds to appear.
+  const entering =
+    index === undefined ? undefined : FadeInDown.duration(320).delay(Math.min(index, 8) * 55);
+
   return (
+    <Animated.View entering={entering}>
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       disabled={!onPress}
@@ -58,6 +72,7 @@ export function ListRow({
       {trailing}
       {chevron && <Icon name="chevron-forward" size={IconSize.sm} color={theme.textTertiary} />}
     </Pressable>
+    </Animated.View>
   );
 }
 
