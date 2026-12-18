@@ -14,6 +14,7 @@ import {
   syncItemReminders,
 } from "@/utils/notifications";
 import { Item } from "@/utils/types";
+import { syncLapseWidget } from "@/utils/widget";
 
 type ItemProps = {
   addItem: (data: Item) => Promise<void>;
@@ -55,6 +56,12 @@ export const ItemProvider = ({ children }: { children: ReactNode }) => {
       active = false;
     };
   }, [isLoggedIn]);
+
+  // Keep the iOS home-screen widget showing the next item to lapse. Runs on
+  // load and after any add / update / delete / sign-out. No-op off iOS.
+  useEffect(() => {
+    syncLapseWidget(item);
+  }, [item]);
 
   const handleAddItem = async (data: Item) => {
     const result = await createItem(data);
