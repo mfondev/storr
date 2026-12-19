@@ -39,6 +39,7 @@ export const Colors = {
     amberTint: '#F7ECD9',
     coral: '#B33F2E',
     coralTint: '#F8E5E1',
+    blue: '#2A5B8C',
 
     overlay: 'rgba(20, 26, 23, 0.4)',
   },
@@ -73,6 +74,7 @@ export const Colors = {
     amberTint: '#2E2615',
     coral: '#E58B7C',
     coralTint: '#321F1B',
+    blue: '#7FB0DC',
 
     overlay: 'rgba(0, 0, 0, 0.5)',
   },
