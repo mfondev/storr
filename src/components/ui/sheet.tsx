@@ -47,18 +47,19 @@ export function Sheet({ visible, onClose, title, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
-  // 0 = fully open; `height` = fully off the bottom edge. Starts off-screen and
-  // springs up on mount (the Modal remounts this subtree each time it opens).
+  // 0 = fully open; `height` = fully off the bottom edge.
   const translateY = useSharedValue(height);
   // The sheet's position when a drag begins, so dragging resumes from the live
   // value instead of snapping — this is what makes it interruptible.
   const dragStart = useSharedValue(0);
 
+  // This component stays mounted while the sheet is closed, so every open has to
+  // spring it up, and every close has to park it off-screen for the next open.
   useEffect(() => {
-    translateY.set(withSpring(0, Spring.sheet));
-  }, [translateY]);
+    translateY.set(visible ? withSpring(0, Spring.sheet) : height);
+  }, [visible, height, translateY]);
 
-  // Animate down and then tell the parent to unmount us (backdrop tap / back button).
+  // Animate down and then tell the parent to hide us (backdrop tap / back button).
   const close = () => {
     translateY.set(
       withTiming(height, { duration: 220, reduceMotion: ReduceMotion.System }, (finished) => {
