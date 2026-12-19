@@ -6,11 +6,19 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Fonts, IconSize, Radius, Spacing } from '@/constants/theme';
+import { Spring } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export type AppButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
 
@@ -42,6 +50,12 @@ export function AppButton({
   const theme = useTheme();
   const isDisabled = disabled || loading;
 
+  // Spring the button down the instant it's pressed (pointer-down), and release
+  // it on pointer-up — feedback lives on the press, not the tap. .get()/.set()
+  // (not .value) keep reanimated happy with the React Compiler.
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+
   const palette: Record<AppButtonVariant, { bg?: string; fg: string; border?: string }> = {
     primary: { bg: theme.primary, fg: theme.onPrimary },
     secondary: { bg: theme.card, fg: theme.text, border: theme.border },
@@ -53,18 +67,20 @@ export function AppButton({
   const colors = palette[variant];
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
+      onPressIn={() => scale.set(withSpring(0.97, Spring.press))}
+      onPressOut={() => scale.set(withSpring(1, Spring.press))}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         size === 'lg' ? styles.lg : styles.md,
         fullWidth && styles.fullWidth,
         { backgroundColor: colors.bg, borderColor: colors.border },
         colors.border !== undefined && styles.bordered,
-        pressed && styles.pressed,
+        animatedStyle,
         style,
       ]}>
       {loading ? (
@@ -82,7 +98,7 @@ export function AppButton({
           )}
         </View>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -126,9 +142,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 18,
     paddingHorizontal: Spacing.xxs,
-  },
-  pressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.985 }],
   },
 });
