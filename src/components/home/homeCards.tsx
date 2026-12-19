@@ -131,8 +131,12 @@ export default function HomeCards({ items, covered, expiring }: HomeCardsProps) 
     [theme, items, covered, expiring],
   );
 
-  const onScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setIndex(Math.round(event.nativeEvent.contentOffset.x / (cardWidth + GAP)));
+  // Update the active dot live as the finger drags, not after the snap settles.
+  // Rounding the offset flips the index the moment you cross halfway to the next
+  // card; the guard skips redundant state updates on every scroll frame.
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = Math.round(event.nativeEvent.contentOffset.x / (cardWidth + GAP));
+    setIndex((current) => (current === next ? current : next));
   };
 
   return (
@@ -144,7 +148,8 @@ export default function HomeCards({ items, covered, expiring }: HomeCardsProps) 
         snapToAlignment="start"
         decelerationRate="fast"
         disableIntervalMomentum
-        onMomentumScrollEnd={onScrollEnd}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         style={styles.bleed}
         contentContainerStyle={styles.track}>
         {cards.map((card) => (

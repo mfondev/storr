@@ -79,7 +79,7 @@ function QuickActionCard({ action, index }: { action: QuickAction; index: number
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
-          <Icon name={action.icon} size={IconSize.lg} color={theme[action.fg]} />
+          <Icon name={action.icon} size={IconSize.md} color={theme[action.fg]} />
         </View>
         <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
           {action.label}
@@ -109,15 +109,19 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   action: {
+    // Square tile: aspectRatio ties the height to the flex-driven width, and
+    // centring lets the badge + label sit together in the middle.
+    aspectRatio: 1,
     alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.xl,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
     borderWidth: 1,
     borderRadius: Radius.lg,
   },
   badge: {
-    width: 52,
-    height: 52,
+    width: 40,
+    height: 40,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',

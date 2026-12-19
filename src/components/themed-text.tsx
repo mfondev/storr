@@ -98,6 +98,9 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     fontSize: 12,
     lineHeight: 16,
+    // Small text reads better with a touch of positive tracking (Apple: tracking
+    // is size-specific — tight on large display, loose on small).
+    letterSpacing: 0.1,
   },
   link: {
     fontFamily: Fonts.bodyMedium,
