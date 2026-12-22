@@ -1,4 +1,3 @@
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -20,14 +19,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { AppButton } from '@/components/ui/appButton';
+import { GlassButton } from '@/components/ui/glassButton';
 import { GlassCard } from '@/components/ui/glassCard';
 import GustSignpostHero from '@/components/ui/gust-signpost-hero';
 import { Icon, type IconName } from '@/components/ui/icon';
 import {
   Elevation,
-  Fonts,
-  IconSize,
   Layout,
   Mask,
   Radius,
@@ -103,42 +100,6 @@ const SLIDES: Slide[] = [
 ];
 
 const CHIP = 58;
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-/**
- * The primary action, rendered as green Liquid Glass on iOS 26 (interactive
- * glass that refracts what's behind it, tinted with the brand green). Everywhere
- * else it falls back to the solid {@link AppButton}. Springs on press like every
- * other button.
- */
-function ContinueButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const theme = useTheme();
-  const scale = useSharedValue(1);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
-
-  if (!isLiquidGlassAvailable()) {
-    return <AppButton label={label} icon="arrow-forward" iconPosition="right" onPress={onPress} />;
-  }
-
-  return (
-    <AnimatedPressable
-      accessibilityRole="button"
-      onPressIn={() => scale.set(withSpring(0.97, Spring.press))}
-      onPressOut={() => scale.set(withSpring(1, Spring.press))}
-      onPress={onPress}
-      style={[styles.glassButtonWrap, style]}>
-      <GlassView
-        glassEffectStyle="regular"
-        isInteractive
-        tintColor={theme.primary}
-        style={styles.glassButton}>
-        <ThemedText style={[styles.glassLabel, { color: theme.onPrimary }]}>{label}</ThemedText>
-        <Icon name="arrow-forward" size={IconSize.md} color={theme.onPrimary} />
-      </GlassView>
-    </AnimatedPressable>
-  );
-}
 
 /** One floating motif card. Drifts horizontally with the swipe at its own depth. */
 function FloatingMotif({
@@ -399,7 +360,11 @@ export default function Onboarding() {
                   />
                 ))}
               </View>
-              <ContinueButton label={isLast ? 'Get started' : 'Continue'} onPress={onContinue} />
+              <GlassButton
+                label={isLast ? 'Get started' : 'Continue'}
+                icon="arrow-forward"
+                onPress={onContinue}
+              />
             </View>
           </View>
         </SafeAreaView>
@@ -510,24 +475,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     // Carousel dots sit to the right, above the button.
     alignSelf: 'flex-end',
-  },
-  glassButtonWrap: {
-    width: '100%',
-  },
-  glassButton: {
-    width: '100%',
-    height: 54,
-    borderRadius: Radius.xl,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  glassLabel: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: 16,
-    lineHeight: 20,
   },
   dot: {
     width: 6,
