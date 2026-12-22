@@ -16,6 +16,23 @@ export class PhotoPermissionError extends Error {
 }
 
 /**
+ * The longest data URI the API accepts for a photo (see `imageSource` in the
+ * backend's validators/shared.ts). A bigger photo would fail the whole save.
+ */
+const MAX_UPLOAD_LENGTH = 3_000_000;
+
+/** Ask for camera or photo-library access. Throws PhotoPermissionError if refused. */
+async function ensurePermission(source: PhotoSource): Promise<void> {
+  const permission =
+    source === 'camera'
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!permission.granted) {
+    throw new PhotoPermissionError(source);
+  }
+}
+
+/**
  * Take a photo with the camera, or pick one from the library, and return it as a
  * base64 data URI (e.g. "data:image/jpeg;base64,…") ready to store on the backend.
  * Returns null if the user cancels. Throws PhotoPermissionError if access is denied.
@@ -28,13 +45,7 @@ export async function pickPhotoDataUri(
   options?: { aspect?: [number, number]; allowsEditing?: boolean },
 ): Promise<string | null> {
   // 1. Ask for the matching permission (camera vs. media library).
-  const permission =
-    source === 'camera'
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    throw new PhotoPermissionError(source);
-  }
+  await ensurePermission(source);
 
   // 2. Open the camera or the library. base64 so we can store it without a file
   //    server. allowsEditing lets the user crop (square for avatars); turn it off to
@@ -62,24 +73,27 @@ export async function pickPhotoDataUri(
   return `data:${mime};base64,${asset.base64}`;
 }
 
+/** A receipt photo: the local file (for on-device text reading) and the copy to save. */
+export type ReceiptPhoto = {
+  fileUri: string;
+  /** The photo as a data URI to save with the item, or null if it's too large to upload. */
+  dataUri: string | null;
+};
+
 /**
- * Take or pick a photo and return its local file URI (not a data URI). Needed by
- * on-device OCR, which reads a file path rather than base64. Returns null if the
+ * Take or pick a receipt photo, uncropped. Returns both the local file, which
+ * on-device OCR reads, and a data URI to save with the item. Returns null if the
  * user cancels; throws PhotoPermissionError if access is denied.
  */
-export async function pickPhotoFileUri(source: PhotoSource): Promise<string | null> {
-  const permission =
-    source === 'camera'
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    throw new PhotoPermissionError(source);
-  }
+export async function pickReceiptPhoto(source: PhotoSource): Promise<ReceiptPhoto | null> {
+  await ensurePermission(source);
 
+  // Same quality as item photos: small enough to upload, sharp enough to read.
   const settings: ImagePicker.ImagePickerOptions = {
     mediaTypes: ['images'],
     allowsEditing: false,
-    quality: 0.6,
+    quality: 0.4,
+    base64: true,
   };
   const result =
     source === 'camera'
@@ -87,7 +101,15 @@ export async function pickPhotoFileUri(source: PhotoSource): Promise<string | nu
       : await ImagePicker.launchImageLibraryAsync(settings);
 
   if (result.canceled || result.assets.length === 0) return null;
-  return result.assets[0].uri;
+
+  const asset = result.assets[0];
+  const dataUri = asset.base64
+    ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`
+    : null;
+  return {
+    fileUri: asset.uri,
+    dataUri: dataUri != null && dataUri.length <= MAX_UPLOAD_LENGTH ? dataUri : null,
+  };
 }
 
 /**
@@ -97,14 +119,25 @@ export async function pickPhotoFileUri(source: PhotoSource): Promise<string | nu
 export function presentPhotoMenu(opts: {
   onPick: (source: PhotoSource) => void;
   onRemove?: () => void;
+  /** Menu title. Defaults to "Photo". */
+  title?: string;
+  /** Label of the remove option. Defaults to "Remove photo". */
+  removeLabel?: string;
+  /** Offer a "view" option first, e.g. to open an attached receipt full screen. */
+  onView?: () => void;
+  viewLabel?: string;
 }): void {
-  const buttons: AlertButton[] = [
+  const buttons: AlertButton[] = [];
+  if (opts.onView) {
+    buttons.push({ text: opts.viewLabel ?? 'View photo', onPress: opts.onView });
+  }
+  buttons.push(
     { text: 'Take photo', onPress: () => opts.onPick('camera') },
     { text: 'Choose from library', onPress: () => opts.onPick('library') },
-  ];
+  );
   if (opts.onRemove) {
-    buttons.push({ text: 'Remove photo', style: 'destructive', onPress: opts.onRemove });
+    buttons.push({ text: opts.removeLabel ?? 'Remove photo', style: 'destructive', onPress: opts.onRemove });
   }
   buttons.push({ text: 'Cancel', style: 'cancel' });
-  Alert.alert('Photo', undefined, buttons);
+  Alert.alert(opts.title ?? 'Photo', undefined, buttons);
 }

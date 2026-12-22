@@ -1,52 +1,87 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Children,
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
+  TextInput,
   View,
-  type StyleProp,
-  type ViewStyle,
+  type TextInputProps,
 } from "react-native";
+import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 
 import { ThemedText } from "@/components/themed-text";
-import { AppButton } from "@/components/ui/appButton";
-import { Chip } from "@/components/ui/chip";
+import { categoryTone, glyphForCategory } from "@/components/ui/categoryIcon";
+import { GlassButton } from "@/components/ui/glassButton";
+import { GlassCard } from "@/components/ui/glassCard";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { InputField } from "@/components/ui/inputField";
+import { PressableScale } from "@/components/ui/pressableScale";
+import { ReceiptViewer } from "@/components/ui/receiptViewer";
 import { Screen } from "@/components/ui/screen";
 import { ScreenHeader } from "@/components/ui/screenHeader";
-import { IconSize, Radius, Spacing } from "@/constants/theme";
+import { SegmentedControl } from "@/components/ui/segmentedControl";
+import {
+  Elevation,
+  Fonts,
+  IconSize,
+  Layout,
+  Mask,
+  Radius,
+  Spacing,
+  type ThemeColor,
+} from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 import { useItem } from "@/hooks/use-item";
-import { error as hapticError, success as hapticSuccess, warning as hapticWarning } from "@/utils/haptics";
+import {
+  error as hapticError,
+  selection as hapticSelection,
+  success as hapticSuccess,
+  warning as hapticWarning,
+} from "@/utils/haptics";
 import {
   PhotoPermissionError,
   pickPhotoDataUri,
-  pickPhotoFileUri,
+  pickReceiptPhoto,
   presentPhotoMenu,
   type PhotoSource,
 } from "@/utils/photo";
-import { scanReceipt } from "@/utils/ocr";
+import { isReceiptScanAvailable, scanReceipt } from "@/utils/ocr";
 import { takePendingBarcode } from "@/utils/scanBridge";
-import { type Item } from "@/utils/types";
+import { type Category, type Item } from "@/utils/types";
 
-// Mirrors the backend Category enum.
-const CATEGORIES: { value: string; label: string; icon: IconName }[] = [
-  { value: "ELECTRONICS", label: "Electronics", icon: "hardware-chip-outline" },
-  { value: "HOME", label: "Home", icon: "home-outline" },
-  { value: "WORK", label: "Work", icon: "briefcase-outline" },
-  { value: "FOOD", label: "Food", icon: "fast-food-outline" },
-  { value: "PERSONAL_CARE", label: "Personal care", icon: "sparkles-outline" },
-  { value: "VEHICLE", label: "Vehicle", icon: "car-outline" },
-  { value: "CLOTHING", label: "Clothing", icon: "shirt-outline" },
-  { value: "OTHER", label: "Other", icon: "cube-outline" },
+// Mirrors the backend Category enum. Icons come from the shared category glyphs.
+const CATEGORIES: { value: Category; label: string }[] = [
+  { value: "ELECTRONICS", label: "Electronics" },
+  { value: "HOME", label: "Home" },
+  { value: "WORK", label: "Work" },
+  { value: "FOOD", label: "Food" },
+  { value: "PERSONAL_CARE", label: "Personal care" },
+  { value: "VEHICLE", label: "Vehicle" },
+  { value: "CLOTHING", label: "Clothing" },
+  { value: "OTHER", label: "Other" },
 ];
 
 const CURRENCIES = ["NGN", "USD", "EUR", "GBP"];
 const REMIND_OPTIONS = [3, 7, 14, 30];
+
+// Each block springs up a beat after the one above it. Layout animations follow
+// the system Reduce Motion setting.
+const enter = (step: number) => FadeInDown.delay(step * 45).springify().damping(20).stiffness(170);
 
 // Perishable categories track an expiry date; everything else tracks a warranty.
 const EXPIRY_CATEGORIES = new Set(["FOOD", "PERSONAL_CARE"]);
@@ -59,6 +94,27 @@ const endOfToday = (): Date => {
   date.setHours(23, 59, 59, 999);
   return date;
 };
+
+// One year after `from` (or today): the usual length of a warranty.
+const aYearAfter = (from: Date | null): Date => {
+  const date = new Date(from ?? Date.now());
+  date.setFullYear(date.getFullYear() + 1);
+  return date;
+};
+
+// "2 years" / "18 months" / "3 weeks" of cover between two dates, or null.
+function coverSpan(from: Date | null, to: Date | null): string | null {
+  if (!from || !to || to <= from) return null;
+  const months =
+    (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+  if (months >= 12 && months % 12 === 0) {
+    const years = months / 12;
+    return `${years} ${years === 1 ? "year" : "years"}`;
+  }
+  if (months >= 1) return `${months} ${months === 1 ? "month" : "months"}`;
+  const weeks = Math.round((to.getTime() - from.getTime()) / (7 * 86_400_000));
+  return weeks >= 1 ? `${weeks} ${weeks === 1 ? "week" : "weeks"}` : null;
+}
 
 // Whether a chosen date has already passed (compared by day, ignoring the time).
 // Kept out of render because it reads the clock.
@@ -74,7 +130,7 @@ const isExpired = (date: Date | null): boolean => {
 type Draft = {
   name: string;
   brand: string;
-  category: string;
+  category: Category;
   price: string;
   currencyIndex: number;
   quantity: number;
@@ -129,6 +185,7 @@ function draftFromItem(it: Item): Draft {
 }
 
 export default function AddItem() {
+  const theme = useTheme();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { addItem, updateItem, item } = useItem();
   const existing = id ? (item.find((entry) => entry.id === id) ?? null) : null;
@@ -153,11 +210,16 @@ export default function AddItem() {
   const [remindDays, setRemindDays] = useState(initial.remindDays);
   const [notes, setNotes] = useState(initial.notes);
   const [imageUri, setImageUri] = useState<string | null>(existing?.imageUrl ?? null);
+  // The attached receipt photo (data URI or saved URL), or null when there's none.
+  const [receiptUri, setReceiptUri] = useState<string | null>(existing?.receiptUrl ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
-  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [readingReceipt, setReadingReceipt] = useState(false);
+  // What happened to the last receipt, shown on the receipt tile.
+  const [receiptNote, setReceiptNote] = useState<string | null>(null);
+  const [viewingReceipt, setViewingReceipt] = useState(false);
 
   // When the scanner closes, pick up the barcode it read.
   useFocusEffect(
@@ -194,51 +256,83 @@ export default function AddItem() {
     });
   };
 
-  // Capture a receipt, read it on-device, and autofill price + purchase date.
-  const handleScanReceipt = async (source: PhotoSource) => {
+  // One receipt control: the photo is kept with the item, and where the app can
+  // read it (a dev build), the price and purchase date are filled in too.
+  const handleReceipt = async (source: PhotoSource) => {
     setError(null);
-    setScanningReceipt(true);
     try {
-      const uri = await pickPhotoFileUri(source);
-      if (!uri) return;
-      const fields = await scanReceipt(uri);
-      if (!fields) {
-        setError(
-          "Receipt scanning needs a dev build of the app — it isn't available in Expo Go or on web.",
-        );
+      const photo = await pickReceiptPhoto(source);
+      if (!photo) return;
+      if (!photo.dataUri) {
+        setError("That receipt photo is too large to save. Try a closer, simpler shot.");
         return;
       }
-      let filled = 0;
+      setReceiptUri(photo.dataUri);
+      setReceiptNote(null);
+
+      setReadingReceipt(true);
+      const fields = await scanReceipt(photo.fileUri);
+      if (!fields) {
+        // Reading isn't available here (Expo Go or web): keep the photo only.
+        setReceiptNote("Saved with this item");
+        hapticSuccess();
+        return;
+      }
+      const filled: string[] = [];
       if (fields.priceCents != null) {
         setPrice((fields.priceCents / 100).toFixed(2));
         clearError("price");
-        filled += 1;
+        filled.push("price");
       }
       if (fields.purchaseDate) {
         setPurchaseDate(fields.purchaseDate);
         clearError("purchaseDate");
-        filled += 1;
+        filled.push("date");
       }
-      if (filled === 0) {
+      if (filled.length === 0) {
         hapticWarning();
-        setError("Couldn't read a price or date from that receipt. Enter them manually.");
+        setReceiptNote("Saved, but couldn't read a price or date");
       } else {
         hapticSuccess();
+        setReceiptNote(filled.length === 2 ? "Filled in price and date" : `Filled in the ${filled[0]}`);
       }
     } catch (err) {
       setError(
         err instanceof PhotoPermissionError
           ? err.message
-          : "Could not scan the receipt. Please try again.",
+          : "Could not open the receipt. Please try again.",
       );
     } finally {
-      setScanningReceipt(false);
+      setReadingReceipt(false);
     }
   };
 
-  // Ask camera vs. library, then scan the chosen image.
-  const openReceiptScan = () => {
-    presentPhotoMenu({ onPick: handleScanReceipt });
+  // Add a receipt; once one is attached, also view or remove it.
+  const openReceiptMenu = () => {
+    presentPhotoMenu({
+      title: "Receipt",
+      onPick: handleReceipt,
+      onView: receiptUri ? () => setViewingReceipt(true) : undefined,
+      viewLabel: "View receipt",
+      onRemove: receiptUri
+        ? () => {
+            setReceiptUri(null);
+            setReceiptNote(null);
+          }
+        : undefined,
+      removeLabel: "Remove receipt",
+    });
+  };
+
+  // Pick a currency from the list.
+  const openCurrencyMenu = () => {
+    Alert.alert("Currency", undefined, [
+      ...CURRENCIES.map((code, index) => ({
+        text: code,
+        onPress: () => setCurrencyIndex(index),
+      })),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
   };
 
   // Remember the latest field values (for stashing on close) and whether we saved.
@@ -277,6 +371,14 @@ export default function AddItem() {
   const currency = CURRENCIES[currencyIndex];
   // Which lapse date this item tracks, decided by its category.
   const dateKind = dateKindFor(category);
+  const lapseDate = dateKind === "warranty" ? warrantyExpiresAt : expiryDate;
+  const lapsed = isExpired(lapseDate);
+  const span = dateKind === "warranty" ? coverSpan(purchaseDate, warrantyExpiresAt) : null;
+  // Context under the coverage group: how long the cover runs, and when we'll nudge.
+  const coverageFooter = lapsed
+    ? "This date has already passed. You can still save it."
+    : `${span ? `${span} of cover from the purchase date. ` : ""}We'll remind you ${remindDays} days before it ${dateKind === "warranty" ? "ends" : "expires"}.`;
+  const canReadReceipts = isReceiptScanAvailable();
 
   // Drop a field's error (and the summary banner) as soon as it's edited.
   const clearError = (key: string) => {
@@ -336,7 +438,7 @@ export default function AddItem() {
       const payload = {
         name: name.trim(),
         brand: brand.trim(),
-        category: category as Item["category"],
+        category,
         priceCents,
         currency,
         quantity,
@@ -356,6 +458,7 @@ export default function AddItem() {
         notes: notes.trim() || null,
         // The captured/picked photo (data URI), or null when there's none.
         imageUrl: imageUri,
+        receiptUrl: receiptUri,
       };
 
       if (editing && existing) {
@@ -382,489 +485,614 @@ export default function AddItem() {
   };
 
   return (
-    <Screen
-      variant="modal"
-      avoidKeyboard
-      footer={
-        <View style={styles.footer}>
-          {error ? (
-            <FeedbackBanner
-              tone="error"
-              icon="alert-circle"
-              message={error}
+    <>
+      <Screen
+        variant="modal"
+        avoidKeyboard
+        footer={
+          <View style={styles.footer}>
+            {error ? <FeedbackBanner tone="error" icon="alert-circle" message={error} /> : null}
+            {success ? (
+              <FeedbackBanner
+                tone="success"
+                icon="checkmark-circle"
+                message={editing ? "Changes saved" : "Item added"}
+              />
+            ) : null}
+            <GlassButton
+              label={
+                success ? (editing ? "Saved" : "Added") : editing ? "Save changes" : "Add item"
+              }
+              icon={success ? "checkmark" : undefined}
+              loading={submitting}
+              disabled={success}
+              onPress={handleAddItem}
             />
-          ) : null}
-          {success ? (
-            <FeedbackBanner
-              tone="success"
-              icon="checkmark-circle"
-              message={editing ? "Changes saved" : "Item added"}
-            />
-          ) : null}
-          <AppButton
-            label={
-              success
-                ? editing
-                  ? "Saved"
-                  : "Added"
-                : editing
-                  ? "Save changes"
-                  : "Add item"
-            }
-            icon={success ? "checkmark" : undefined}
-            loading={submitting}
-            disabled={submitting || success}
-            onPress={handleAddItem}
+          </View>
+        }
+      >
+        <ScreenHeader title={editing ? "Edit item" : "Add item"} backIcon="close" />
+
+        {/* The hero: the item's photo, or its category glyph until there is one. */}
+        <Animated.View entering={enter(0)}>
+          <HeroStage category={category} imageUri={imageUri} onPress={openPhotoMenu} />
+        </Animated.View>
+
+        {/* Name and brand, typed as the page's own headline. */}
+        <Animated.View entering={enter(1)} style={styles.titleBlock}>
+          <TitleInput
+            variant="title"
+            placeholder="Item name"
+            accessibilityLabel="Item name"
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              clearError("name");
+            }}
+            error={errors.name ? "Add a name" : undefined}
+            returnKeyType="next"
           />
-        </View>
-      }
-    >
-      <ScreenHeader title={editing ? "Edit item" : "Add item"} backIcon="close" />
+          <TitleInput
+            variant="subtitle"
+            placeholder="Brand"
+            accessibilityLabel="Brand"
+            value={brand}
+            onChangeText={(text) => {
+              setBrand(text);
+              clearError("brand");
+            }}
+            error={errors.brand ? "Add a brand" : undefined}
+          />
+        </Animated.View>
 
-      {/* Compact capture row — add a photo or scan to autofill. */}
-      <View style={styles.mediaRow}>
-        <CaptureTile
-          icon="camera-outline"
-          label="Add photo"
-          imageUri={imageUri}
-          onPress={openPhotoMenu}
-        />
-        <ScanTile onPress={openScanner} />
-      </View>
+        {/* Fill the form from the paperwork. */}
+        <Animated.View entering={enter(2)} style={styles.tiles}>
+          <ActionTile
+            accessibilityLabel={receiptUri ? "Receipt. View, replace or remove it" : "Add receipt"}
+            icon="receipt-outline"
+            tint="amberTint"
+            fg="amber"
+            title={receiptUri ? "Receipt" : "Add receipt"}
+            subtitle={
+              readingReceipt
+                ? "Reading it…"
+                : (receiptNote ??
+                  (receiptUri
+                    ? "Attached"
+                    : canReadReceipts
+                      ? "Fills in price and date"
+                      : "Keep it with the item"))
+            }
+            thumbnailUri={receiptUri}
+            busy={readingReceipt}
+            onPress={openReceiptMenu}
+          />
+          <ActionTile
+            accessibilityLabel="Scan barcode"
+            icon="barcode-outline"
+            tint="primaryTint"
+            fg="primary"
+            title={barcode && barcode !== "N/A" ? barcode : "Scan barcode"}
+            subtitle={barcode && barcode !== "N/A" ? "Tap to scan again" : "Fills in the barcode"}
+            onPress={openScanner}
+          />
+        </Animated.View>
 
-      {/* Snap a receipt to autofill price and purchase date (on-device OCR). */}
-      <ReceiptTile onPress={openReceiptScan} scanning={scanningReceipt} />
+        {/* Category: drives the hero glyph and which date is tracked. */}
+        <Animated.View entering={enter(3)} style={styles.group}>
+          <ThemedText type="label" themeColor="textTertiary" style={styles.groupTitle}>
+            Category
+          </ThemedText>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.bleed}
+            contentContainerStyle={styles.categoryRow}
+          >
+            {CATEGORIES.map((entry) => (
+              <CategoryTile
+                key={entry.value}
+                category={entry.value}
+                label={entry.label}
+                selected={category === entry.value}
+                onPress={() => {
+                  hapticSelection();
+                  setCategory(entry.value);
+                  // Switching category can swap which date applies — clear both errors.
+                  clearError("warrantyExpiresAt");
+                  clearError("expiryDate");
+                }}
+              />
+            ))}
+          </ScrollView>
+        </Animated.View>
 
-      <Section label="Details">
-        <InputField
-          label="Item name"
-          required
-          placeholder="e.g. Sony WH-1000XM6"
-          value={name}
-          onChangeText={(text) => {
-            setName(text);
-            clearError("name");
-          }}
-          error={errors.name}
-          autoFocus
-        />
-        <InputField
-          label="Brand"
-          required
-          placeholder="e.g. Sony"
-          value={brand}
-          onChangeText={(text) => {
-            setBrand(text);
-            clearError("brand");
-          }}
-          error={errors.brand}
-        />
-        <FieldLabel required>Category</FieldLabel>
-        <View style={styles.chips}>
-          {CATEGORIES.map((entry) => (
-            <Chip
-              key={entry.value}
-              label={entry.label}
-              icon={entry.icon}
-              selected={category === entry.value}
-              onPress={() => {
-                setCategory(entry.value);
-                // Switching category can swap which date applies — clear both.
-                clearError("warrantyExpiresAt");
-                clearError("expiryDate");
+        <FormGroup title="Purchase" step={4}>
+          <FormRow icon="pricetag" tone="green" label="Price" error={errors.price}>
+            <RowInput
+              placeholder="0.00"
+              keyboardType="decimal-pad"
+              accessibilityLabel="Price"
+              value={price}
+              onChangeText={(text) => {
+                setPrice(text);
+                clearError("price");
               }}
             />
-          ))}
-        </View>
-      </Section>
-
-      <Section label="Purchase">
-        <InputField
-          label="Price"
-          required
-          icon="pricetag-outline"
-          placeholder="0.00"
-          keyboardType="decimal-pad"
-          value={price}
-          onChangeText={(text) => {
-            setPrice(text);
-            clearError("price");
-          }}
-          error={errors.price}
-          rightSlot={
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
-              accessibilityLabel={`Currency: ${currency}`}
+              accessibilityLabel={`Currency: ${currency}. Change`}
               hitSlop={6}
-              onPress={() =>
-                setCurrencyIndex((index) => (index + 1) % CURRENCIES.length)
-              }
+              scaleTo={0.92}
+              onPress={openCurrencyMenu}
+              style={[styles.currencyPill, { backgroundColor: theme.backgroundElement }]}
             >
-              <CurrencyPill code={currency} />
-            </Pressable>
-          }
-        />
-        <View style={styles.row}>
-          <QuantityStepper
-            value={quantity}
-            onChange={setQuantity}
-            style={styles.rowField}
-          />
-          <DateField
-            label="Purchase date"
-            required
-            placeholder="Select date"
-            value={purchaseDate}
-            onChange={(date) => {
-              setPurchaseDate(date);
-              clearError("purchaseDate");
-            }}
-            maximumDate={endOfToday()}
-            error={errors.purchaseDate}
-            style={styles.rowField}
-          />
-        </View>
-        <InputField
-          label="Store"
-          required
-          icon="storefront-outline"
-          placeholder="e.g. Best Buy"
-          value={store}
-          onChangeText={(text) => {
-            setStore(text);
-            clearError("store");
-          }}
-          error={errors.store}
-        />
-      </Section>
-
-      <Section label={dateKind === "warranty" ? "Warranty" : "Expiry"}>
-        {dateKind === "warranty" ? (
-          <DateField
-            label="Warranty ends"
-            required
-            placeholder="Select date"
-            value={warrantyExpiresAt}
-            onChange={(date) => {
-              setWarrantyExpiresAt(date);
-              clearError("warrantyExpiresAt");
-            }}
-            minimumDate={purchaseDate ?? undefined}
-            error={errors.warrantyExpiresAt}
-            notice={
-              isExpired(warrantyExpiresAt)
-                ? "Heads up: this date is in the past. You can still save it."
-                : undefined
-            }
-          />
-        ) : (
-          <DateField
-            label="Expiry date"
-            required
-            placeholder="Select date"
-            value={expiryDate}
-            onChange={(date) => {
-              setExpiryDate(date);
-              clearError("expiryDate");
-            }}
-            minimumDate={purchaseDate ?? undefined}
-            error={errors.expiryDate}
-            notice={
-              isExpired(expiryDate)
-                ? "Heads up: this date is in the past. You can still save it."
-                : undefined
-            }
-          />
-        )}
-        <InputField
-          label="Serial number"
-          required
-          icon="barcode-outline"
-          placeholder='Type "N/A" if none'
-          autoCapitalize="characters"
-          value={serialNumber}
-          onChangeText={(text) => {
-            setSerialNumber(text);
-            clearError("serialNumber");
-          }}
-          error={errors.serialNumber}
-        />
-      </Section>
-
-      <Section label="Tracking">
-        <InputField
-          label="Barcode"
-          required
-          icon="barcode-outline"
-          placeholder='Scan, enter, or "N/A"'
-          autoCapitalize="characters"
-          value={barcode}
-          onChangeText={(text) => {
-            setBarcode(text);
-            clearError("barcode");
-          }}
-          error={errors.barcode}
-          rightSlot={<ScanButton onPress={openScanner} />}
-        />
-        <FieldLabel>Remind me before expiry</FieldLabel>
-        <View style={styles.chips}>
-          {REMIND_OPTIONS.map((days) => (
-            <Chip
-              key={days}
-              label={`${days} days`}
-              selected={remindDays === days}
-              onPress={() => setRemindDays(days)}
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                {currency}
+              </ThemedText>
+              <Icon name="chevron-expand" size={12} color={theme.textTertiary} />
+            </PressableScale>
+          </FormRow>
+          <FormRow icon="layers" tone="neutral" label="Quantity">
+            <Stepper value={quantity} onChange={setQuantity} />
+          </FormRow>
+          <FormRow icon="calendar" tone="green" label="Purchased" error={errors.purchaseDate}>
+            <DateValue
+              label="purchase date"
+              value={purchaseDate}
+              onChange={(date) => {
+                setPurchaseDate(date);
+                clearError("purchaseDate");
+              }}
+              maximumDate={endOfToday()}
+              suggest={() => new Date()}
             />
-          ))}
-        </View>
-        <AttachRow label="Attach receipt" icon="receipt-outline" />
-      </Section>
+          </FormRow>
+          <FormRow icon="storefront" tone="amber" label="Store" error={errors.store}>
+            <RowInput
+              placeholder="e.g. Best Buy"
+              accessibilityLabel="Store"
+              value={store}
+              onChangeText={(text) => {
+                setStore(text);
+                clearError("store");
+              }}
+            />
+          </FormRow>
+        </FormGroup>
 
-      <Section label="Notes">
-        <InputField
-          placeholder="Optional — condition, location, who it's for…"
-          value={notes}
-          onChangeText={(text) => {
-            setNotes(text);
-            clearError("notes");
-          }}
-          error={errors.notes}
-          multiline
-          style={styles.notes}
-        />
-      </Section>
-    </Screen>
+        <FormGroup
+          title={dateKind === "warranty" ? "Warranty" : "Expiry"}
+          step={5}
+          footer={coverageFooter}
+          footerColor={lapsed ? "amber" : "textSecondary"}
+        >
+          {dateKind === "warranty" ? (
+            <FormRow
+              icon="shield-checkmark"
+              tone="green"
+              label="Ends"
+              error={errors.warrantyExpiresAt}
+            >
+              <DateValue
+                label="warranty end date"
+                value={warrantyExpiresAt}
+                onChange={(date) => {
+                  setWarrantyExpiresAt(date);
+                  clearError("warrantyExpiresAt");
+                }}
+                minimumDate={purchaseDate ?? undefined}
+                suggest={() => aYearAfter(purchaseDate)}
+              />
+            </FormRow>
+          ) : (
+            <FormRow icon="time" tone="coral" label="Expires" error={errors.expiryDate}>
+              <DateValue
+                label="expiry date"
+                value={expiryDate}
+                onChange={(date) => {
+                  setExpiryDate(date);
+                  clearError("expiryDate");
+                }}
+                minimumDate={purchaseDate ?? undefined}
+                suggest={() => new Date()}
+              />
+            </FormRow>
+          )}
+          <View style={styles.block}>
+            <View style={styles.blockHead}>
+              <RowBadge icon="notifications" tone="amber" />
+              <ThemedText type="default">Remind me</ThemedText>
+            </View>
+            <SegmentedControl
+              accessibilityLabel="How many days before to remind you"
+              options={REMIND_OPTIONS.map((days) => ({ label: `${days} days`, value: days }))}
+              value={remindDays}
+              onChange={setRemindDays}
+            />
+          </View>
+        </FormGroup>
+
+        <FormGroup title="Identifiers" step={6} footer='Type "N/A" for anything the item doesn&apos;t have.'>
+          <FormRow icon="finger-print" tone="neutral" label="Serial" error={errors.serialNumber}>
+            <RowInput
+              placeholder="N/A if none"
+              autoCapitalize="characters"
+              accessibilityLabel="Serial number"
+              value={serialNumber}
+              onChangeText={(text) => {
+                setSerialNumber(text);
+                clearError("serialNumber");
+              }}
+            />
+          </FormRow>
+          <FormRow icon="barcode" tone="neutral" label="Barcode" error={errors.barcode}>
+            <RowInput
+              placeholder="Scan or type"
+              autoCapitalize="characters"
+              accessibilityLabel="Barcode"
+              value={barcode}
+              onChangeText={(text) => {
+                setBarcode(text);
+                clearError("barcode");
+              }}
+            />
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="Scan barcode"
+              hitSlop={8}
+              scaleTo={0.85}
+              onPress={openScanner}
+            >
+              <Icon name="scan" size={IconSize.md} color={theme.primary} />
+            </PressableScale>
+          </FormRow>
+        </FormGroup>
+
+        <FormGroup title="Notes" step={7}>
+          <TextInput
+            placeholder="Condition, where it lives, who it's for…"
+            placeholderTextColor={theme.textTertiary}
+            accessibilityLabel="Notes"
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            style={[styles.notes, { color: theme.text }]}
+          />
+        </FormGroup>
+      </Screen>
+
+      <ReceiptViewer
+        uri={viewingReceipt ? receiptUri : null}
+        onClose={() => setViewingReceipt(false)}
+      />
+    </>
   );
 }
 
 /* ---------- Local building blocks (UI only) ---------- */
 
-function Section({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <View style={styles.section}>
-      <ThemedText type="label" themeColor="textTertiary">
-        {label}
-        {required ? <ThemedText themeColor="coral"> *</ThemedText> : null}
-      </ThemedText>
-      <View style={styles.sectionBody}>{children}</View>
-    </View>
-  );
-}
-
-function FieldLabel({
-  children,
-  required,
-}: {
-  children: ReactNode;
-  required?: boolean;
-}) {
-  return (
-    <ThemedText type="smallBold" themeColor="textSecondary">
-      {children}
-      {required ? <ThemedText themeColor="coral"> *</ThemedText> : null}
-    </ThemedText>
-  );
-}
-
-function CaptureTile({
-  icon,
-  label,
+/** The page's hero: the photo, or a tinted stage with the category glyph. Tap to change. */
+function HeroStage({
+  category,
   imageUri,
   onPress,
 }: {
-  icon: IconName;
-  label: string;
+  category: Category;
   imageUri: string | null;
   onPress: () => void;
 }) {
   const theme = useTheme();
-  if (imageUri) {
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Change photo" onPress={onPress}>
-        <Image source={{ uri: imageUri }} style={styles.photo} contentFit="cover" />
-      </Pressable>
-    );
-  }
+  const tone = categoryTone(theme, category);
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={imageUri ? "Change photo" : "Add a photo"}
+      scaleTo={0.98}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.photoTile,
-        { backgroundColor: theme.primaryTint, borderColor: theme.primary },
-        pressed && styles.pressed,
-      ]}
+      style={[styles.stage, { backgroundColor: tone.bg }]}
     >
-      <Icon name={icon} size={IconSize.lg} color={theme.primary} />
-      <ThemedText type="smallBold" style={{ color: theme.primary }}>
-        {label}
-      </ThemedText>
-    </Pressable>
+      {imageUri ? (
+        <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : (
+        <>
+          <LinearGradient
+            colors={[theme.heroOverlay, Mask.transparent]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          {/* Keyed by category, so a new category springs its glyph in. */}
+          <Animated.View
+            key={category}
+            entering={ZoomIn.springify().damping(18)}
+            style={[styles.stageGlyph, Elevation.soft, { backgroundColor: theme.card }]}
+          >
+            <Icon name={glyphForCategory(category)} size={40} color={tone.fg} />
+          </Animated.View>
+        </>
+      )}
+      <GlassCard padding="none" radius="pill" style={[styles.stageChip, { backgroundColor: theme.card }]}>
+        <Icon name="camera" size={IconSize.sm} color={theme.text} />
+        <ThemedText type="smallBold">{imageUri ? "Change photo" : "Add photo"}</ThemedText>
+      </GlassCard>
+    </PressableScale>
   );
 }
 
-function ReceiptTile({ onPress, scanning }: { onPress: () => void; scanning: boolean }) {
+/** A borderless text field set in display type, for the name and brand. */
+function TitleInput({
+  variant,
+  error,
+  ...rest
+}: TextInputProps & { variant: "title" | "subtitle"; error?: string }) {
   const theme = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Scan receipt"
-      disabled={scanning}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.receiptTile,
-        { backgroundColor: theme.card, borderColor: theme.border },
-        pressed && styles.pressed,
-      ]}
-    >
-      <View style={[styles.scanIcon, { backgroundColor: theme.amberTint }]}>
-        {scanning ? (
-          <ActivityIndicator color={theme.amber} />
-        ) : (
-          <Icon name="receipt-outline" size={IconSize.lg} color={theme.amber} />
-        )}
-      </View>
-      <View style={styles.scanText}>
-        <ThemedText type="bodyMedium">
-          {scanning ? "Reading receipt…" : "Scan receipt"}
-        </ThemedText>
-        <ThemedText type="caption" themeColor="textSecondary">
-          Autofill price and purchase date
-        </ThemedText>
-      </View>
-      <Icon name="chevron-forward" size={IconSize.sm} color={theme.textTertiary} />
-    </Pressable>
-  );
-}
-
-function ScanTile({ onPress }: { onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Scan barcode"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.scanTile,
-        { backgroundColor: theme.card, borderColor: theme.border },
-        pressed && styles.pressed,
-      ]}
-    >
-      <View
-        style={[styles.scanIcon, { backgroundColor: theme.backgroundElement }]}
-      >
-        <Icon name="barcode-outline" size={IconSize.lg} color={theme.text} />
-      </View>
-      <View style={styles.scanText}>
-        <ThemedText type="bodyMedium">Scan barcode</ThemedText>
-        <ThemedText type="caption" themeColor="textSecondary">
-          Autofill the item details
-        </ThemedText>
-      </View>
-      <Icon
-        name="chevron-forward"
-        size={IconSize.sm}
-        color={theme.textTertiary}
+    <View>
+      <TextInput
+        placeholderTextColor={theme.textTertiary}
+        {...rest}
+        style={[
+          variant === "title" ? styles.titleInput : styles.subtitleInput,
+          { color: variant === "title" ? theme.text : theme.textSecondary },
+        ]}
       />
-    </Pressable>
-  );
-}
-
-function CurrencyPill({ code }: { code: string }) {
-  const theme = useTheme();
-  return (
-    <View
-      style={[
-        styles.currencyPill,
-        { backgroundColor: theme.backgroundElement },
-      ]}
-    >
-      <ThemedText type="smallBold" themeColor="textSecondary">
-        {code}
-      </ThemedText>
-      <Icon name="chevron-down" size={12} color={theme.textTertiary} />
+      {error ? (
+        <ThemedText type="caption" themeColor="coral">
+          {error}
+        </ThemedText>
+      ) : null}
     </View>
   );
 }
 
-function ScanButton({ onPress }: { onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Scan barcode"
-      onPress={onPress}
-      hitSlop={6}
-    >
-      <Icon name="scan-outline" size={IconSize.md} color={theme.primary} />
-    </Pressable>
-  );
-}
-
-function QuantityStepper({
-  value,
-  onChange,
-  style,
+/** A half-width card that fills part of the form from something you scan. */
+function ActionTile({
+  icon,
+  tint,
+  fg,
+  title,
+  subtitle,
+  thumbnailUri,
+  busy,
+  onPress,
+  accessibilityLabel,
 }: {
-  value: number;
-  onChange: (next: number) => void;
-  style?: StyleProp<ViewStyle>;
+  icon: IconName;
+  tint: ThemeColor;
+  fg: ThemeColor;
+  title: string;
+  subtitle: string;
+  thumbnailUri?: string | null;
+  busy?: boolean;
+  onPress: () => void;
+  accessibilityLabel: string;
 }) {
   const theme = useTheme();
   return (
-    <View style={style}>
-      <FieldLabel>Quantity</FieldLabel>
-      <View
-        style={[
-          styles.stepper,
-          { backgroundColor: theme.card, borderColor: theme.border },
-        ]}
-      >
-        <StepButton
-          icon="remove"
-          onPress={() => onChange(Math.max(1, value - 1))}
-          disabled={value <= 1}
-        />
-        <ThemedText type="bodyMedium">{value}</ThemedText>
-        <StepButton icon="add" onPress={() => onChange(value + 1)} />
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}
+    >
+      <View style={[styles.tileBadge, { backgroundColor: theme[tint] }]}>
+        {busy ? (
+          <ActivityIndicator color={theme[fg]} />
+        ) : thumbnailUri ? (
+          <Image source={{ uri: thumbnailUri }} style={styles.tileThumb} contentFit="cover" />
+        ) : (
+          <Icon name={icon} size={IconSize.lg} color={theme[fg]} />
+        )}
       </View>
+      <ThemedText type="bodyMedium" numberOfLines={1}>
+        {title}
+      </ThemedText>
+      <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>
+        {subtitle}
+      </ThemedText>
+    </PressableScale>
+  );
+}
+
+/** One category in the horizontal picker, drawn in that category's own colours. */
+function CategoryTile({
+  category,
+  label,
+  selected,
+  onPress,
+}: {
+  category: Category;
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const tone = categoryTone(theme, category);
+  return (
+    <PressableScale
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      scaleTo={0.94}
+      onPress={onPress}
+      style={[
+        styles.categoryTile,
+        selected
+          ? { backgroundColor: tone.bg, borderColor: tone.fg }
+          : { backgroundColor: theme.card, borderColor: theme.border },
+      ]}
+    >
+      <Icon
+        name={glyphForCategory(category)}
+        size={IconSize.lg}
+        color={selected ? tone.fg : theme.textSecondary}
+      />
+      <ThemedText type="caption" themeColor={selected ? "text" : "textSecondary"} numberOfLines={1}>
+        {label}
+      </ThemedText>
+    </PressableScale>
+  );
+}
+
+/** An inset grouped list: a caption title, rows on one card, an optional footer. */
+function FormGroup({
+  title,
+  step,
+  footer,
+  footerColor = "textSecondary",
+  children,
+}: {
+  title: string;
+  step: number;
+  footer?: string;
+  footerColor?: ThemeColor;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  const rows = Children.toArray(children);
+  return (
+    <Animated.View entering={enter(step)} style={styles.group}>
+      <ThemedText type="label" themeColor="textTertiary" style={styles.groupTitle}>
+        {title}
+      </ThemedText>
+      <View style={[styles.groupCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        {rows.map((row, index) => (
+          <Fragment key={index}>
+            {index > 0 ? (
+              <View style={[styles.separator, { backgroundColor: theme.border }]} />
+            ) : null}
+            {row}
+          </Fragment>
+        ))}
+      </View>
+      {footer ? (
+        <ThemedText type="caption" themeColor={footerColor} style={styles.groupFooter}>
+          {footer}
+        </ThemedText>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+type RowTone = "green" | "amber" | "coral" | "neutral";
+
+const ROW_TONES: Record<RowTone, { bg: ThemeColor; fg: ThemeColor }> = {
+  green: { bg: "primaryTint", fg: "primary" },
+  amber: { bg: "amberTint", fg: "amber" },
+  coral: { bg: "coralTint", fg: "coral" },
+  neutral: { bg: "backgroundElement", fg: "textSecondary" },
+};
+
+/** The small coloured icon square at the start of a row. */
+function RowBadge({ icon, tone }: { icon: IconName; tone: RowTone }) {
+  const theme = useTheme();
+  const colors = ROW_TONES[tone];
+  return (
+    <View style={[styles.rowBadge, { backgroundColor: theme[colors.bg] }]}>
+      <Icon name={icon} size={16} color={theme[colors.fg]} />
+    </View>
+  );
+}
+
+/** One row: badge and label on the left, the value or control on the right. */
+function FormRow({
+  icon,
+  tone,
+  label,
+  error,
+  children,
+}: {
+  icon: IconName;
+  tone: RowTone;
+  label: string;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.row}>
+      <RowBadge icon={icon} tone={tone} />
+      <View style={styles.rowLabel}>
+        <ThemedText type="default" themeColor={error ? "coral" : "text"} numberOfLines={1}>
+          {label}
+        </ThemedText>
+        {error ? (
+          <ThemedText type="caption" themeColor="coral">
+            {error}
+          </ThemedText>
+        ) : null}
+      </View>
+      <View style={styles.rowValue}>{children}</View>
+    </View>
+  );
+}
+
+/** A right-aligned, borderless input for a row's value. */
+function RowInput(props: TextInputProps) {
+  const theme = useTheme();
+  return (
+    <TextInput
+      placeholderTextColor={theme.textTertiary}
+      {...props}
+      style={[styles.rowInput, { color: theme.text }]}
+    />
+  );
+}
+
+/** A compact − value + stepper. */
+function Stepper({ value, onChange }: { value: number; onChange: (next: number) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.stepper, { backgroundColor: theme.backgroundElement }]}>
+      <StepButton
+        icon="remove"
+        label="Decrease quantity"
+        disabled={value <= 1}
+        onPress={() => {
+          hapticSelection();
+          onChange(Math.max(1, value - 1));
+        }}
+      />
+      <ThemedText type="bodyMedium" style={styles.stepValue}>
+        {value}
+      </ThemedText>
+      <StepButton
+        icon="add"
+        label="Increase quantity"
+        onPress={() => {
+          hapticSelection();
+          onChange(value + 1);
+        }}
+      />
     </View>
   );
 }
 
 function StepButton({
   icon,
+  label,
   onPress,
   disabled,
 }: {
   icon: IconName;
+  label: string;
   onPress: () => void;
   disabled?: boolean;
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
-      onPress={onPress}
+      accessibilityLabel={label}
       disabled={disabled}
-      style={({ pressed }) => [
-        styles.stepButton,
-        { backgroundColor: theme.backgroundElement },
-        disabled && { opacity: 0.4 },
-        pressed && styles.pressed,
-      ]}
+      scaleTo={0.85}
+      onPress={onPress}
+      style={[styles.stepButton, disabled && styles.dimmed]}
     >
       <Icon name={icon} size={IconSize.md} color={theme.text} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -876,89 +1104,81 @@ function formatDate(date: Date): string {
   });
 }
 
-function DateField({
+/**
+ * A row's date value. Empty: an "Add date" pill that fills in a sensible
+ * suggestion. Set: the native compact picker on iOS (a dialog elsewhere), and a
+ * clear button.
+ */
+function DateValue({
   label,
-  placeholder,
   value,
   onChange,
   minimumDate,
   maximumDate,
-  required,
-  error,
-  notice,
-  style,
+  suggest,
 }: {
   label: string;
-  placeholder: string;
   value: Date | null;
   onChange: (next: Date | null) => void;
   minimumDate?: Date;
   maximumDate?: Date;
-  required?: boolean;
-  error?: string;
-  /** A non-blocking message shown under the field (e.g. "already expired"). */
-  notice?: string;
-  style?: StyleProp<ViewStyle>;
+  /** The date to start from when the row is empty. */
+  suggest: () => Date;
 }) {
   const theme = useTheme();
+  const scheme = useColorScheme();
   const [show, setShow] = useState(false);
 
+  if (!value) {
+    return (
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`Add ${label}`}
+        scaleTo={0.94}
+        onPress={() => {
+          hapticSelection();
+          onChange(suggest());
+        }}
+        style={[styles.addDate, { backgroundColor: theme.primaryTint }]}
+      >
+        <ThemedText type="smallBold" themeColor="primary">
+          Add date
+        </ThemedText>
+      </PressableScale>
+    );
+  }
+
   return (
-    <View style={[styles.fieldGroup, style]}>
-      <FieldLabel required={required}>{label}</FieldLabel>
+    <>
+      {Platform.OS === "ios" ? (
+        <DateTimePicker
+          value={value}
+          mode="date"
+          display="compact"
+          minimumDate={minimumDate}
+          maximumDate={maximumDate}
+          accentColor={theme.primary}
+          themeVariant={scheme === "dark" ? "dark" : "light"}
+          onValueChange={(_event, selected) => onChange(selected)}
+        />
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Change ${label}`} onPress={() => setShow(true)}>
+          <ThemedText type="bodyMedium" themeColor="primary">
+            {formatDate(value)}
+          </ThemedText>
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={() => setShow(true)}
-        style={({ pressed }) => [
-          styles.dateField,
-          {
-            backgroundColor: theme.card,
-            borderColor: error ? theme.coral : theme.border,
-          },
-          pressed && styles.pressed,
-        ]}
+        accessibilityLabel={`Clear ${label}`}
+        hitSlop={8}
+        onPress={() => onChange(null)}
       >
-        <Icon
-          name="calendar-outline"
-          size={IconSize.md}
-          color={value ? theme.primary : theme.textTertiary}
-        />
-        <ThemedText
-          type="default"
-          themeColor={value ? "text" : "textTertiary"}
-          style={styles.flex}
-          numberOfLines={1}
-        >
-          {value ? formatDate(value) : placeholder}
-        </ThemedText>
-        {value ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Clear ${label}`}
-            hitSlop={8}
-            onPress={() => onChange(null)}
-          >
-            <Icon
-              name="close-circle"
-              size={IconSize.md}
-              color={theme.textTertiary}
-            />
-          </Pressable>
-        ) : null}
+        <Icon name="close-circle" size={IconSize.md} color={theme.textTertiary} />
       </Pressable>
-      {error ? (
-        <ThemedText type="caption" themeColor="coral">
-          {error}
-        </ThemedText>
-      ) : notice ? (
-        <ThemedText type="caption" themeColor="amber">
-          {notice}
-        </ThemedText>
-      ) : null}
-      {show ? (
+      {show && Platform.OS !== "ios" ? (
         <DateTimePicker
-          value={value ?? new Date()}
+          value={value}
           mode="date"
           minimumDate={minimumDate}
           maximumDate={maximumDate}
@@ -969,7 +1189,7 @@ function DateField({
           onDismiss={() => setShow(false)}
         />
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -986,10 +1206,7 @@ function FeedbackBanner({
   const bg = tone === "error" ? theme.coralTint : theme.primaryTint;
   const fg = tone === "error" ? theme.coral : theme.primary;
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={[styles.banner, { backgroundColor: bg }]}
-    >
+    <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: bg }]}>
       <Icon name={icon} size={IconSize.md} color={fg} />
       <ThemedText type="smallBold" style={[styles.flex, { color: fg }]}>
         {message}
@@ -998,101 +1215,146 @@ function FeedbackBanner({
   );
 }
 
-function AttachRow({ label, icon }: { label: string; icon: IconName }) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.attach,
-        { borderColor: theme.borderStrong },
-        pressed && styles.pressed,
-      ]}
-    >
-      <Icon name={icon} size={IconSize.md} color={theme.primary} />
-      <ThemedText type="smallBold" style={{ color: theme.primary }}>
-        {label}
-      </ThemedText>
-    </Pressable>
-  );
-}
+const ROW_BADGE = 28;
 
 const styles = StyleSheet.create({
-  mediaRow: {
-    flexDirection: "row",
-    gap: Spacing.md,
+  stage: {
+    height: 196,
     marginTop: Spacing.lg,
-  },
-  photoTile: {
-    width: 104,
-    height: 104,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderStyle: "dashed",
+    borderRadius: Radius.xl,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing.sm,
   },
-  photo: {
-    width: 104,
-    height: 104,
-    borderRadius: Radius.lg,
+  stageGlyph: {
+    width: 88,
+    height: 88,
+    borderRadius: Radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  scanTile: {
+  stageChip: {
+    position: "absolute",
+    right: Spacing.md,
+    bottom: Spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  titleBlock: {
+    marginTop: Spacing.xl,
+    gap: Spacing.xs,
+  },
+  // Display type: tight tracking at size, like a page title.
+  titleInput: {
+    fontFamily: Fonts.display,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.6,
+    padding: 0,
+  },
+  subtitleInput: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 17,
+    lineHeight: 22,
+    padding: 0,
+  },
+  tiles: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    marginTop: Spacing.xl,
+  },
+  tile: {
     flex: 1,
-    height: 104,
-    borderRadius: Radius.lg,
     borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-  },
-  receiptTile: {
-    marginTop: Spacing.md,
     borderRadius: Radius.lg,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    padding: Spacing.lg,
+    gap: Spacing.xxs,
   },
-  scanIcon: {
+  tileBadge: {
     width: 44,
     height: 44,
     borderRadius: Radius.md,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: Spacing.sm,
   },
-  scanText: {
-    flex: 1,
-    gap: Spacing.xxs,
+  tileThumb: {
+    width: "100%",
+    height: "100%",
   },
-  section: {
-    marginTop: Spacing.xxxl,
-    gap: Spacing.md,
-  },
-  sectionBody: {
-    gap: Spacing.lg,
-  },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  group: {
+    marginTop: Spacing.xxl,
     gap: Spacing.sm,
+  },
+  groupTitle: {
+    paddingHorizontal: Spacing.xs,
+  },
+  groupCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.lg,
+    overflow: "hidden",
+  },
+  groupFooter: {
+    paddingHorizontal: Spacing.xs,
+  },
+  // The picker runs edge to edge, past the page padding.
+  bleed: {
+    marginHorizontal: -Layout.screenPadding,
+  },
+  categoryRow: {
+    gap: Spacing.sm,
+    paddingHorizontal: Layout.screenPadding,
+  },
+  categoryTile: {
+    minWidth: 84,
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    borderWidth: 1.5,
+    borderRadius: Radius.lg,
+  },
+  // Inset so the hairline starts where the labels do, like iOS lists.
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: Spacing.lg + ROW_BADGE + Spacing.md,
   },
   row: {
     flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.md,
+    minHeight: 52,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs,
   },
-  rowField: {
+  rowBadge: {
+    width: ROW_BADGE,
+    height: ROW_BADGE,
+    borderRadius: Radius.sm - 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowLabel: {
+    flexShrink: 1,
+  },
+  rowValue: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
     gap: Spacing.sm,
   },
-  // Keeps a field's label (and any notice below) from touching its input.
-  fieldGroup: {
-    gap: Spacing.sm,
+  rowInput: {
+    flex: 1,
+    minHeight: 40,
+    textAlign: "right",
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    padding: 0,
   },
   currencyPill: {
     flexDirection: "row",
@@ -1105,44 +1367,47 @@ const styles = StyleSheet.create({
   stepper: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 52,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.sm,
+    borderRadius: Radius.sm,
+    padding: Spacing.xxs,
   },
   stepButton: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
+    width: 34,
+    height: 30,
     alignItems: "center",
     justifyContent: "center",
   },
-  dateField: {
+  stepValue: {
+    minWidth: 28,
+    textAlign: "center",
+  },
+  dimmed: {
+    opacity: 0.35,
+  },
+  addDate: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    borderRadius: Radius.pill,
+  },
+  block: {
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  blockHead: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.md,
-    minHeight: 52,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.lg,
-  },
-  flex: {
-    flex: 1,
-  },
-  attach: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    minHeight: 52,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderRadius: Radius.md,
   },
   notes: {
     minHeight: 96,
+    padding: Spacing.lg,
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    lineHeight: 21,
     textAlignVertical: "top",
+  },
+  flex: {
+    flex: 1,
   },
   footer: {
     gap: Spacing.md,
@@ -1154,9 +1419,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: Radius.md,
-  },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
   },
 });
