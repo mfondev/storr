@@ -40,9 +40,9 @@ export const createItemSchema = z.object({
   // device / scan / media
   serialNumber: z.string().max(200).nullish(),
   barcode: z.string().max(200).nullish(),
-  // A captured/picked photo arrives as a base64 data URI, not a plain URL.
+  // A captured/picked photo (item or receipt) arrives as a base64 data URI, not a plain URL.
   imageUrl: imageSource.nullish(),
-  receiptUrl: z.url().nullish(),
+  receiptUrl: imageSource.nullish(),
 
   // reminders
   remindDaysBefore: z.number().int().nonnegative().optional(),

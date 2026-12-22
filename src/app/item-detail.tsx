@@ -26,6 +26,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/iconButton';
 import { MaskedView } from '@/components/ui/maskedView';
 import { ProgressBar } from '@/components/ui/progressBar';
+import { ReceiptViewer } from '@/components/ui/receiptViewer';
 import { StatusPill, type StatusTone } from '@/components/ui/statusPill';
 import { IconSize, Layout, Mask, Radius, Spacing } from '@/constants/theme';
 import { useAuth, displayNameOf } from '@/hooks/use-auth';
@@ -74,6 +75,7 @@ export default function ItemDetail() {
   const profileName = displayNameOf(user) || '?';
   // Tap any amount to hide it (privacy); tap again to reveal.
   const [priceHidden, setPriceHidden] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   const detail = item.find((entry) => entry.id === id) ?? null;
 
@@ -418,6 +420,35 @@ export default function ItemDetail() {
             </GlassCard>
           </View>
 
+          {detail.receiptUrl ? (
+            <View style={styles.section}>
+              <ThemedText type="label" style={[styles.sectionLabel, styles.onPhotoDim]}>
+                Receipt
+              </ThemedText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View receipt"
+                onPress={() => setReceiptOpen(true)}>
+                <GlassCard colorScheme="dark" style={styles.coverageTop}>
+                  <Image
+                    source={{ uri: detail.receiptUrl }}
+                    style={styles.receiptThumb}
+                    contentFit="cover"
+                  />
+                  <View style={styles.coverageText}>
+                    <ThemedText type="bodyMedium" style={{ color: cardText }}>
+                      Receipt
+                    </ThemedText>
+                    <ThemedText type="small" style={{ color: cardTextDim }}>
+                      Tap to view
+                    </ThemedText>
+                  </View>
+                  <Icon name="expand-outline" size={IconSize.md} color={cardTextDim} />
+                </GlassCard>
+              </Pressable>
+            </View>
+          ) : null}
+
           {detail.notes ? (
             <View style={styles.section}>
               <ThemedText type="label" style={[styles.sectionLabel, styles.onPhotoDim]}>
@@ -432,6 +463,11 @@ export default function ItemDetail() {
           ) : null}
         </View>
       </ScrollView>
+
+      <ReceiptViewer
+        uri={receiptOpen ? (detail.receiptUrl ?? null) : null}
+        onClose={() => setReceiptOpen(false)}
+      />
 
       {/* Fixed top chrome over the photo: back (left) · share (centre) · profile (right). */}
       <View
@@ -582,6 +618,11 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     paddingHorizontal: Spacing.xs,
+  },
+  receiptThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.sm,
   },
   detailRow: {
     flexDirection: 'row',
