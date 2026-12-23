@@ -379,6 +379,8 @@ export default function AddItem() {
     ? "This date has already passed. You can still save it."
     : `${span ? `${span} of cover from the purchase date. ` : ""}We'll remind you ${remindDays} days before it ${dateKind === "warranty" ? "ends" : "expires"}.`;
   const canReadReceipts = isReceiptScanAvailable();
+  // The current category's display name, shown on the hero and the title pill.
+  const categoryLabel = CATEGORIES.find((entry) => entry.value === category)?.label ?? "";
 
   // Drop a field's error (and the summary banner) as soon as it's edited.
   const clearError = (key: string) => {
@@ -515,13 +517,21 @@ export default function AddItem() {
 
         {/* The hero: the item's photo, or its category glyph until there is one. */}
         <Animated.View entering={enter(0)}>
-          <HeroStage category={category} imageUri={imageUri} onPress={openPhotoMenu} />
+          <HeroStage
+            category={category}
+            label={categoryLabel}
+            imageUri={imageUri}
+            onPress={openPhotoMenu}
+          />
         </Animated.View>
 
         {/* Name and brand, typed as the page's own headline. */}
         <Animated.View entering={enter(1)} style={styles.titleBlock}>
+          <CategoryPill category={category} label={categoryLabel} />
           <TitleInput
             variant="title"
+            label="Item name"
+            required
             placeholder="Item name"
             accessibilityLabel="Item name"
             value={name}
@@ -534,6 +544,8 @@ export default function AddItem() {
           />
           <TitleInput
             variant="subtitle"
+            label="Brand"
+            required
             placeholder="Brand"
             accessibilityLabel="Brand"
             value={brand}
@@ -608,7 +620,7 @@ export default function AddItem() {
         </Animated.View>
 
         <FormGroup title="Purchase" step={4}>
-          <FormRow icon="pricetag" tone="green" label="Price" error={errors.price}>
+          <FormRow icon="pricetag" tone="green" label="Price" required error={errors.price}>
             <RowInput
               placeholder="0.00"
               keyboardType="decimal-pad"
@@ -636,7 +648,7 @@ export default function AddItem() {
           <FormRow icon="layers" tone="neutral" label="Quantity">
             <Stepper value={quantity} onChange={setQuantity} />
           </FormRow>
-          <FormRow icon="calendar" tone="green" label="Purchased" error={errors.purchaseDate}>
+          <FormRow icon="calendar" tone="green" label="Purchased" required error={errors.purchaseDate}>
             <DateValue
               label="purchase date"
               value={purchaseDate}
@@ -648,7 +660,7 @@ export default function AddItem() {
               suggest={() => new Date()}
             />
           </FormRow>
-          <FormRow icon="storefront" tone="amber" label="Store" error={errors.store}>
+          <FormRow icon="storefront" tone="amber" label="Store" required error={errors.store}>
             <RowInput
               placeholder="e.g. Best Buy"
               accessibilityLabel="Store"
@@ -672,6 +684,7 @@ export default function AddItem() {
               icon="shield-checkmark"
               tone="green"
               label="Ends"
+              required
               error={errors.warrantyExpiresAt}
             >
               <DateValue
@@ -686,7 +699,7 @@ export default function AddItem() {
               />
             </FormRow>
           ) : (
-            <FormRow icon="time" tone="coral" label="Expires" error={errors.expiryDate}>
+            <FormRow icon="time" tone="coral" label="Expires" required error={errors.expiryDate}>
               <DateValue
                 label="expiry date"
                 value={expiryDate}
@@ -714,7 +727,7 @@ export default function AddItem() {
         </FormGroup>
 
         <FormGroup title="Identifiers" step={6} footer='Type "N/A" for anything the item doesn&apos;t have.'>
-          <FormRow icon="finger-print" tone="neutral" label="Serial" error={errors.serialNumber}>
+          <FormRow icon="finger-print" tone="neutral" label="Serial" required error={errors.serialNumber}>
             <RowInput
               placeholder="N/A if none"
               autoCapitalize="characters"
@@ -726,7 +739,7 @@ export default function AddItem() {
               }}
             />
           </FormRow>
-          <FormRow icon="barcode" tone="neutral" label="Barcode" error={errors.barcode}>
+          <FormRow icon="barcode" tone="neutral" label="Barcode" required error={errors.barcode}>
             <RowInput
               placeholder="Scan or type"
               autoCapitalize="characters"
@@ -775,10 +788,12 @@ export default function AddItem() {
 /** The page's hero: the photo, or a tinted stage with the category glyph. Tap to change. */
 function HeroStage({
   category,
+  label,
   imageUri,
   onPress,
 }: {
   category: Category;
+  label: string;
   imageUri: string | null;
   onPress: () => void;
 }) {
@@ -790,10 +805,14 @@ function HeroStage({
       accessibilityLabel={imageUri ? "Change photo" : "Add a photo"}
       scaleTo={0.98}
       onPress={onPress}
-      style={[styles.stage, { backgroundColor: tone.bg }]}
+      style={[styles.stage, Elevation.soft, { backgroundColor: tone.bg }]}
     >
       {imageUri ? (
-        <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <>
+          <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          {/* A soft scrim along the bottom so the camera chip always reads. */}
+          <LinearGradient colors={[Mask.transparent, theme.overlay]} style={styles.stageScrim} />
+        </>
       ) : (
         <>
           <LinearGradient
@@ -802,13 +821,18 @@ function HeroStage({
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          {/* Keyed by category, so a new category springs its glyph in. */}
+          {/* Keyed by category, so a new category springs its glyph and name in. */}
           <Animated.View
             key={category}
             entering={ZoomIn.springify().damping(18)}
-            style={[styles.stageGlyph, Elevation.soft, { backgroundColor: theme.card }]}
+            style={styles.stageEmpty}
           >
-            <Icon name={glyphForCategory(category)} size={40} color={tone.fg} />
+            <View style={[styles.stageGlyph, Elevation.soft, { backgroundColor: theme.card }]}>
+              <Icon name={glyphForCategory(category)} size={40} color={tone.fg} />
+            </View>
+            <ThemedText type="smallBold" style={{ color: tone.fg }}>
+              {label}
+            </ThemedText>
           </Animated.View>
         </>
       )}
@@ -820,15 +844,44 @@ function HeroStage({
   );
 }
 
+/** A small pill above the title showing the item's current category, in its own colour. */
+function CategoryPill({ category, label }: { category: Category; label: string }) {
+  const theme = useTheme();
+  const tone = categoryTone(theme, category);
+  return (
+    <View style={[styles.categoryPill, { backgroundColor: tone.bg }]}>
+      <Icon name={glyphForCategory(category)} size={14} color={tone.fg} />
+      <ThemedText type="smallBold" style={{ color: tone.fg }}>
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
 /** A borderless text field set in display type, for the name and brand. */
 function TitleInput({
   variant,
+  label,
+  required,
   error,
   ...rest
-}: TextInputProps & { variant: "title" | "subtitle"; error?: string }) {
+}: TextInputProps & {
+  variant: "title" | "subtitle";
+  label: string;
+  required?: boolean;
+  error?: string;
+}) {
   const theme = useTheme();
+  // The placeholder vanishes the moment you type, so once the field has text we
+  // float its name above it — the field stays self-labelling while filled.
+  const filled = typeof rest.value === "string" && rest.value.length > 0;
   return (
     <View>
+      {filled ? (
+        <ThemedText type="caption" themeColor="textTertiary" style={styles.floatingLabel}>
+          {required ? `${label} *` : label}
+        </ThemedText>
+      ) : null}
       <TextInput
         placeholderTextColor={theme.textTertiary}
         {...rest}
@@ -879,13 +932,20 @@ function ActionTile({
       style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}
     >
       <View style={[styles.tileBadge, { backgroundColor: theme[tint] }]}>
-        {busy ? (
-          <ActivityIndicator color={theme[fg]} />
-        ) : thumbnailUri ? (
+        {thumbnailUri ? (
           <Image source={{ uri: thumbnailUri }} style={styles.tileThumb} contentFit="cover" />
+        ) : busy ? (
+          <ActivityIndicator color={theme[fg]} />
         ) : (
           <Icon name={icon} size={IconSize.lg} color={theme[fg]} />
         )}
+        {/* While the receipt is being read, keep the photo in view and dim it
+            under a spinner, rather than swapping it out for a bare loader. */}
+        {busy && thumbnailUri ? (
+          <View style={[styles.tileBusy, { backgroundColor: theme.overlay }]}>
+            <ActivityIndicator color={theme[fg]} />
+          </View>
+        ) : null}
       </View>
       <ThemedText type="bodyMedium" numberOfLines={1}>
         {title}
@@ -1002,12 +1062,14 @@ function FormRow({
   icon,
   tone,
   label,
+  required,
   error,
   children,
 }: {
   icon: IconName;
   tone: RowTone;
   label: string;
+  required?: boolean;
   error?: string;
   children: ReactNode;
 }) {
@@ -1017,6 +1079,13 @@ function FormRow({
       <View style={styles.rowLabel}>
         <ThemedText type="default" themeColor={error ? "coral" : "text"} numberOfLines={1}>
           {label}
+          {/* A quiet marker that sets the expectation before a failed save; it
+              steps aside once the row is actually in error. */}
+          {required && !error ? (
+            <ThemedText type="default" themeColor="textTertiary">
+              {" *"}
+            </ThemedText>
+          ) : null}
         </ThemedText>
         {error ? (
           <ThemedText type="caption" themeColor="coral">
@@ -1219,12 +1288,23 @@ const ROW_BADGE = 28;
 
 const styles = StyleSheet.create({
   stage: {
-    height: 196,
+    height: 224,
     marginTop: Spacing.lg,
     borderRadius: Radius.xl,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+  },
+  stageEmpty: {
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  stageScrim: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 96,
   },
   stageGlyph: {
     width: 88,
@@ -1247,6 +1327,19 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
     gap: Spacing.xs,
   },
+  floatingLabel: {
+    marginBottom: Spacing.xxs,
+  },
+  categoryPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xxs,
+    borderRadius: Radius.pill,
+    marginBottom: Spacing.xs,
+  },
   // Display type: tight tracking at size, like a page title.
   titleInput: {
     fontFamily: Fonts.display,
@@ -1268,10 +1361,10 @@ const styles = StyleSheet.create({
   },
   tile: {
     flex: 1,
-    borderWidth: 1,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     gap: Spacing.xxs,
+    ...Elevation.soft,
   },
   tileBadge: {
     width: 44,
@@ -1286,6 +1379,15 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  tileBusy: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   group: {
     marginTop: Spacing.xxl,
     gap: Spacing.sm,
@@ -1294,9 +1396,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
   },
   groupCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Radius.lg,
+    borderRadius: Radius.xl,
     overflow: "hidden",
+    ...Elevation.soft,
   },
   groupFooter: {
     paddingHorizontal: Spacing.xs,
