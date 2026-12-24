@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/db.ts";
+import { itemLimitFor } from "../config/plans.ts";
 
 // List all items that belong to the logged-in user.
 export const getItems = async (req: Request, res: Response): Promise<void> => {
@@ -51,9 +52,23 @@ export const createItem = async (
   res: Response,
 ): Promise<void> => {
   const userId = req.user?.id; // middleware already confirmed this user exists
-  if (!userId) {
+  if (!userId || !req.user) {
     res.status(401).json({ message: "Not authenticated" });
     return;
+  }
+
+  // FREE accounts stop at their item limit; the app reads `code` to open the
+  // Pro screen instead of showing a plain error.
+  const limit = itemLimitFor(req.user.plan);
+  if (limit !== null) {
+    const owned = await prisma.item.count({ where: { userId } });
+    if (owned >= limit) {
+      res.status(403).json({
+        code: "ITEM_LIMIT",
+        message: `Free accounts can track up to ${limit} items. Go Pro to add more.`,
+      });
+      return;
+    }
   }
 
   const {

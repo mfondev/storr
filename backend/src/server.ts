@@ -3,7 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/authRoutes.ts";
 import itemRoutes from "./routes/itemRoutes.ts";
-import stripeRoutes from "./routes/stripeRoutes.ts";
+import stripeRoutes, { stripeWebhook } from "./routes/stripeRoutes.ts";
 import { errorHandler } from "./middleware/errorMiddleware.ts";
 import { config } from "dotenv";
 
@@ -23,6 +23,10 @@ app.use(
     credentials: true,
   }),
 );
+
+// Stripe's webhook must see the raw request bytes to verify its signature, so
+// it's registered before express.json() turns the body into an object.
+app.post("/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhook);
 
 // enable Json body parsing, tells express whenevr a request comes in with json data
 // parse the json data and put the request in a req.body.
