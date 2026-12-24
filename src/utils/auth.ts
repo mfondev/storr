@@ -1,10 +1,7 @@
 import type { AxiosResponse } from "axios";
 import { AxiosError } from "axios";
-import * as SecureStore from "expo-secure-store";
 import { authInstance, axiosInstance } from "./api";
 import type { AuthResponse, AuthUser, LoginInput, RegisterInput } from "./types";
-
-const USER_KEY = "user";
 
 const registerUser = async (data: RegisterInput): Promise<AuthResponse> => {
   try {
@@ -106,19 +103,14 @@ const updateProfile = async (data: {
   }
 };
 
-async function save(key: string, value: string) {
-  await SecureStore.setItemAsync(key, value);
-}
-
-/** Read the signed-in user saved at login; null if none is stored. */
-async function getUser(): Promise<AuthUser | null> {
-  try {
-    const stored = await SecureStore.getItemAsync(USER_KEY);
-    return stored ? (JSON.parse(stored) as AuthUser) : null;
-  } catch {
-    return null;
-  }
-}
+/**
+ * End the session on the backend, which clears the web session cookie. The app
+ * can't clear that cookie itself.
+ * @throws When the backend can't be reached; the cookie is then still valid.
+ */
+const logoutUser = async (): Promise<void> => {
+  await axiosInstance.post("/auth/logout");
+};
 
 /** Thrown when the token is rejected (expired/invalid) — the session is over. */
 export class SessionExpiredError extends Error {}
@@ -149,7 +141,6 @@ export {
   googleSignIn,
   resetPassword,
   updateProfile,
-  save,
-  getUser,
+  logoutUser,
   getCurrentUser,
 };
