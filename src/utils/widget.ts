@@ -5,24 +5,13 @@ import { Colors } from '@/constants/theme';
 // Type-only import: erased at runtime, so it does NOT pull in the native
 // ExpoWidgets module. The real module is loaded lazily in syncLapseWidget.
 import type { LapseWidgetProps } from '@/widgets/lapse';
+import { nextToLapse } from '@/utils/nextLapse';
 import type { Item } from '@/utils/types';
 
-const DAY = 24 * 60 * 60 * 1000;
-
-// The soonest moment an item lapses: its warranty date if it has one, else its
-// expiry date. Null when the item has neither, so it's ignored by the widget.
-function nextLapse(
-  item: Item,
-): { at: number; kind: 'warranty' | 'expiry' } | null {
-  if (item.warrantyExpiresAt)
-    return { at: new Date(item.warrantyExpiresAt).getTime(), kind: 'warranty' };
-  if (item.expiryDate)
-    return { at: new Date(item.expiryDate).getTime(), kind: 'expiry' };
-  return null;
-}
-
-// Turn the item list into the exact props the widget draws. All colours come
-// from theme.ts (both palettes), so the widget never hardcodes a brand colour.
+/**
+ * Turn the item list into the exact props the widget draws. All colours come
+ * from theme.ts (both palettes), so the widget never hardcodes a brand colour.
+ */
 function buildProps(items: Item[]): LapseWidgetProps {
   const palette = {
     bgLight: Colors.light.card,
@@ -33,16 +22,9 @@ function buildProps(items: Item[]): LapseWidgetProps {
     subDark: Colors.dark.textSecondary,
   };
 
-  let soonest: { item: Item; at: number; kind: 'warranty' | 'expiry' } | null =
-    null;
-  for (const item of items) {
-    const next = nextLapse(item);
-    if (!next) continue;
-    if (!soonest || next.at < soonest.at)
-      soonest = { item, at: next.at, kind: next.kind };
-  }
+  const next = nextToLapse(items);
 
-  if (!soonest) {
+  if (!next) {
     return {
       ...palette,
       empty: true,
@@ -55,7 +37,7 @@ function buildProps(items: Item[]): LapseWidgetProps {
     };
   }
 
-  const days = Math.ceil((soonest.at - Date.now()) / DAY);
+  const { days } = next;
   const lapsed = days < 0;
   const absDays = Math.abs(days);
 
@@ -74,10 +56,10 @@ function buildProps(items: Item[]): LapseWidgetProps {
   return {
     ...palette,
     empty: false,
-    name: soonest.item.name,
-    status: soonest.kind === 'warranty' ? 'Warranty' : 'Expiry',
+    name: next.item.name,
+    status: next.kind === 'warranty' ? 'Warranty' : 'Expiry',
     detail,
-    icon: soonest.kind === 'warranty' ? 'checkmark.seal.fill' : 'hourglass',
+    icon: next.kind === 'warranty' ? 'checkmark.seal.fill' : 'hourglass',
     accentLight: Colors.light[urgency],
     accentDark: Colors.dark[urgency],
   };

@@ -1,4 +1,3 @@
-import * as SecureStore from 'expo-secure-store';
 import {
   createContext,
   useCallback,
@@ -8,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Appearance, useColorScheme as useSystemColorScheme } from 'react-native';
+import { Appearance, Platform, useColorScheme as useSystemColorScheme } from 'react-native';
+
+import { getStored, setStored } from '@/utils/storage';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -31,7 +32,7 @@ export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
   // Load the saved preference once at launch.
   useEffect(() => {
     (async () => {
-      const saved = await SecureStore.getItemAsync(PREFERENCE_KEY).catch(() => null);
+      const saved = await getStored(PREFERENCE_KEY).catch(() => null);
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setPreferenceState(saved);
       }
@@ -40,14 +41,16 @@ export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
 
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next);
-    SecureStore.setItemAsync(PREFERENCE_KEY, next).catch(() => {});
+    setStored(PREFERENCE_KEY, next).catch(() => {});
   }, []);
 
   // Force the whole app's native interface style to match the choice. Without
   // this, native surfaces that read the OS trait directly — the iOS tab bar and
   // status bar — stay on the system scheme even when the app is set to Dark or
   // Light. 'auto' clears the override so 'system' follows the device again.
+  // Web has no such native surfaces, and no setColorScheme to call.
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     Appearance.setColorScheme(preference === 'system' ? 'auto' : preference);
   }, [preference]);
 

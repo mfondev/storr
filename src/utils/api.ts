@@ -1,6 +1,6 @@
 import axios from "axios";
 import Constants from "expo-constants";
-import * as SecureStore from "expo-secure-store";
+import { getStored, usesCookieSession } from "@/utils/storage";
 
 // A physical phone (and Expo Go) can't reach "localhost" — that's the device
 // itself. Derive the dev machine's LAN host from the Metro URL the app already
@@ -19,14 +19,18 @@ const axiosInstance = axios.create({
   // Generous enough to carry a base64 photo in the request body over a phone's
   // connection without timing out.
   timeout: 15000,
+  // On web the session is an httpOnly cookie, which is only sent when asked for.
+  withCredentials: usesCookieSession,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
 // Attach the stored token so protected routes see `Authorization: Bearer <token>`.
+// Web has no stored token; its cookie travels with the request instead.
 axiosInstance.interceptors.request.use(async (config) => {
-  const token = await SecureStore.getItemAsync("token");
+  if (usesCookieSession) return config;
+  const token = await getStored("token");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -36,6 +40,8 @@ axiosInstance.interceptors.request.use(async (config) => {
 // Unauthenticated requests (login, register).
 const authInstance = axios.create({
   baseURL: base_url,
+  // Lets the browser keep the session cookie that sign-in sends back.
+  withCredentials: usesCookieSession,
 });
 
 export { axiosInstance, authInstance };

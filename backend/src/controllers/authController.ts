@@ -91,7 +91,7 @@ export const register = async (
   });
 
   if (userExists) {
-    return res.status(409).json({ errorMessage: "User already exists" });
+    return res.status(409).json({ message: "An account with that email already exists" });
   }
 
   const salt = await bcrypt.genSalt(11);
@@ -127,7 +127,7 @@ export const login = async (
   const user = await prisma.user.findUnique({ where: { email: email } });
 
   if (!user) {
-    return res.status(401).json({ message: "Invalid Email or password" });
+    return res.status(401).json({ message: "Invalid email or password" });
   }
 
   // Accounts created through Google have no password — they must use Google.
@@ -140,7 +140,7 @@ export const login = async (
   const isPasswordValid = await bcrypt.compare(password, user.password);
 
   if (!isPasswordValid) {
-    return res.status(401).json({ errorMessage: "Invalid Email or Password" });
+    return res.status(401).json({ message: "Invalid email or password" });
   }
 
   const token = generateToken(user.id, res);
