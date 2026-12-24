@@ -26,10 +26,23 @@ model User {
   // Profile photo, stored as a data URI (or an http URL). Null until the user
   // sets one.
   avatarUrl String?
+
+  // FREE until a Stripe subscription is active or in its trial. The Stripe
+  // webhook keeps this in step; nothing else should write it.
+  plan                 Plan    @default(FREE)
+  // Set once the user has been through Stripe Checkout. Null until then.
+  stripeCustomerId     String? @unique
+  stripeSubscriptionId String? @unique
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   items     Item[]
+}
+
+enum Plan {
+  FREE
+  PRO
 }
 
 enum Category {
