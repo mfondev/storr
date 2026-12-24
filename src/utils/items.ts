@@ -17,11 +17,17 @@ const getItem = async () => {
   }
 };
 
+/** Thrown when a FREE account is at its item limit (the server's `ITEM_LIMIT`). */
+class ItemLimitError extends Error {}
+
 const createItem = async (data: Item) => {
   try {
     const result = await axiosInstance.post("/items", data);
     return result.data;
   } catch (error) {
+    if (error instanceof AxiosError && error.response?.data?.code === "ITEM_LIMIT") {
+      throw new ItemLimitError(error.response.data.message);
+    }
     if (error instanceof AxiosError) {
       throw new Error(
         error.response?.data?.message || "Failed to add the item.",
@@ -62,4 +68,4 @@ const deleteItem = async (id: string) => {
   }
 }
 
-export { getItem, createItem, updateItem, deleteItem };
+export { getItem, createItem, updateItem, deleteItem, ItemLimitError };

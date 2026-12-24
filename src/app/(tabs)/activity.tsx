@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { MiniChart, type ActivityDay } from "@/components/mini-chart";
 import { ThemedText } from "@/components/themed-text";
 import { CategoryIcon } from "@/components/ui/categoryIcon";
 import { Chip } from "@/components/ui/chip";
@@ -33,6 +34,53 @@ type ActivityGroup = { label: string; entries: ActivityEntry[] };
 function addedThisWeek(items: Item[]): number {
   const cutoff = Date.now() - 7 * 86_400_000;
   return items.filter((it) => new Date(it.createdAt).getTime() >= cutoff).length;
+}
+
+const DAY_MS = 86_400_000;
+// Indexed by `Date.getDay()` (Sun = 0), so a day maps straight to its initial.
+const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+// Activity per day for a rolling 7-day window ending today: index 0 is six days
+// ago, index 6 is today (the highlighted, right-most bar). Activity is an item
+// added that day plus any genuine later edit (an `updatedAt` well after
+// `createdAt`), so each day reflects adds + updates. Rounding day-start diffs
+// keeps the buckets correct across a daylight-saving change.
+function buildWeek(items: Item[]): ActivityDay[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(start.getDate() - 6); // first day of the 7-day window
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+
+  const dayIndex = (iso: string): number => {
+    const when = new Date(iso);
+    if (Number.isNaN(when.getTime())) return -1;
+    when.setHours(0, 0, 0, 0);
+    return Math.round((when.getTime() - start.getTime()) / DAY_MS);
+  };
+  const bump = (iso: string | null | undefined): void => {
+    if (!iso) return;
+    const index = dayIndex(iso);
+    if (index >= 0 && index < 7) counts[index] += 1;
+  };
+
+  for (const it of items) {
+    bump(it.createdAt);
+    const created = new Date(it.createdAt).getTime();
+    const updated = new Date(it.updatedAt).getTime();
+    // A real later edit, not the `updatedAt` that creation itself stamps.
+    if (!Number.isNaN(updated) && updated - created > 60_000) bump(it.updatedAt);
+  }
+
+  return counts.map((value, index) => {
+    const day = new Date(start);
+    day.setDate(day.getDate() + index);
+    return {
+      label: WEEKDAY_LABELS[day.getDay()],
+      value,
+      today: index === 6,
+    };
+  });
 }
 
 // Today / Yesterday / Earlier this week / the date.
@@ -78,6 +126,7 @@ export default function Activity() {
   const [filter, setFilter] = useState<Filter>("All");
 
   const thisWeek = useMemo(() => addedThisWeek(item), [item]);
+  const week = useMemo(() => buildWeek(item), [item]);
   const categories = useMemo(
     () => Array.from(new Set(item.map((it) => it.category))) as Category[],
     [item],
@@ -108,6 +157,10 @@ export default function Activity() {
   return (
     <Screen variant="tab">
       <PageTitle eyebrow="Log" title="Activity" />
+
+      <View style={styles.chartBlock}>
+        <MiniChart data={week} />
+      </View>
 
       <View style={styles.stats}>
         {tiles.map((tile) => (
@@ -188,6 +241,9 @@ export default function Activity() {
 }
 
 const styles = StyleSheet.create({
+  chartBlock: {
+    marginBottom: Spacing.xl,
+  },
   stats: {
     flexDirection: "row",
     gap: Spacing.sm,

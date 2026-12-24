@@ -66,6 +66,11 @@ type AuthUser = {
     lastName?: string;
     // Profile photo as a data URI (or URL); null/absent when none is set.
     avatarUrl?: string | null;
+    // Set by the backend from Stripe. Absent on a user stored before plans
+    // existed, which the app treats as FREE until /auth/me refreshes it.
+    plan?: "FREE" | "PRO";
+    // How many items this plan can track; null when there's no limit.
+    itemLimit?: number | null;
 }
 
 // Shape the backend returns from /auth/login and /auth/register.

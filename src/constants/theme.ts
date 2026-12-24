@@ -120,6 +120,8 @@ export const Radius = {
 } as const;
 
 export const IconSize = {
+  /** Inline marks beside small text, e.g. a lock on a segment. */
+  xs: 12,
   sm: 16,
   md: 20,
   lg: 24,
