@@ -46,7 +46,7 @@ export const protect = async (
       return;
     }
 
-    req.user = { id: user.id };
+    req.user = { id: user.id, plan: user.plan };
     next();
   } catch {
     res.status(401).json({ message: "Invalid or expired token" });

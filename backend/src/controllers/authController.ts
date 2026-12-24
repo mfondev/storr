@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { OAuth2Client } from "google-auth-library";
 import { prisma } from "../config/db.ts";
 import { generateToken } from "../utils/generateToken.ts";
+import { toPublicUser } from "../utils/publicUser.ts";
 
 // Verifies Google ID tokens. No client secret needed — verification only checks
 // Google's signature and that the token was minted for one of our client IDs.
@@ -72,13 +73,7 @@ export const googleAuth = async (
   res.status(200).json({
     status: "Success",
     data: {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatarUrl: user.avatarUrl,
-      },
+      user: toPublicUser(user),
       token,
     },
     message: "User Logged in Successfully",
@@ -117,13 +112,7 @@ export const register = async (
     status: "Success",
     message: "user registered",
     data: {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatarUrl: user.avatarUrl,
-      },
+      user: toPublicUser(user),
       token,
     },
   });
@@ -159,13 +148,7 @@ export const login = async (
   res.status(200).json({
     status: "Success",
     data: {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatarUrl: user.avatarUrl,
-      },
+      user: toPublicUser(user),
       token,
     },
     message: "User Logged in Successfully",
@@ -238,13 +221,7 @@ export const updateProfile = async (
   res.status(200).json({
     status: "Success",
     data: {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatarUrl: user.avatarUrl,
-      },
+      user: toPublicUser(user),
     },
     message: "Profile updated",
   });
@@ -266,13 +243,7 @@ export const getMe = async (
   res.status(200).json({
     status: "Success",
     data: {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatarUrl: user.avatarUrl,
-      },
+      user: toPublicUser(user),
     },
     message: "Current user",
   });
