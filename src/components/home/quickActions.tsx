@@ -10,6 +10,7 @@ import Animated, {
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
+import type { ProFeatureId } from '@/constants/pro';
 import {
   Elevation,
   IconSize,
@@ -19,6 +20,7 @@ import {
   type ThemeColor,
 } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { usePro } from '@/hooks/usePro';
 import { tapLight } from '@/utils/haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -30,11 +32,13 @@ type QuickAction = {
   /** Badge background and icon colour — colour-codes each action. */
   tint: ThemeColor;
   fg: ThemeColor;
+  /** Needs Pro: tagged, and a free tap opens the Pro screen on this feature. */
+  pro?: ProFeatureId;
 };
 
 const ACTIONS: QuickAction[] = [
   { label: 'Add', icon: 'add', href: '/add-item', tint: 'primary', fg: 'onPrimary' },
-  { label: 'Scan', icon: 'scan-outline', href: '/scan', tint: 'primaryTint', fg: 'primary' },
+  { label: 'Scan', icon: 'scan-outline', href: '/scan', tint: 'primaryTint', fg: 'primary', pro: 'barcode' },
   { label: 'Warranty', icon: 'shield-checkmark', href: '/warranties', tint: 'amberTint', fg: 'amber' },
   { label: 'Activity', icon: 'pulse', href: '/activity', tint: 'coralTint', fg: 'coral' },
 ];
@@ -42,6 +46,8 @@ const ACTIONS: QuickAction[] = [
 /** A single quick-action tile: glossy badge, label, soft lift, springy press. */
 function QuickActionCard({ action, index }: { action: QuickAction; index: number }) {
   const theme = useTheme();
+  const { isPro, openPaywall } = usePro();
+  const locked = action.pro !== undefined && !isPro;
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
@@ -51,7 +57,7 @@ function QuickActionCard({ action, index }: { action: QuickAction; index: number
     <Animated.View style={styles.cell} entering={FadeInDown.duration(360).delay(index * 70)}>
       <AnimatedPressable
         accessibilityRole="button"
-        accessibilityLabel={action.label}
+        accessibilityLabel={locked ? `${action.label}. Needs storr Pro` : action.label}
         onPressIn={() => {
           // Spring down on touch — the recoil reads as tactile rather than a flat opacity dip.
           // .set()/.get() (not .value) keep reanimated happy with the React Compiler.
@@ -62,7 +68,8 @@ function QuickActionCard({ action, index }: { action: QuickAction; index: number
         }}
         onPress={() => {
           tapLight();
-          router.push(action.href);
+          if (locked && action.pro) openPaywall(action.pro);
+          else router.push(action.href);
         }}
         style={[
           styles.action,
@@ -81,9 +88,14 @@ function QuickActionCard({ action, index }: { action: QuickAction; index: number
           />
           <Icon name={action.icon} size={IconSize.md} color={theme[action.fg]} />
         </View>
-        <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
-          {action.label}
-        </ThemedText>
+        {/* The tile is too small for a PRO tag over the badge; a lock beside
+            the label says the same without covering the icon. */}
+        <View style={styles.label}>
+          {locked ? <Icon name="lock-closed" size={IconSize.xs} color={theme.textTertiary} /> : null}
+          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+            {action.label}
+          </ThemedText>
+        </View>
       </AnimatedPressable>
     </Animated.View>
   );
@@ -118,6 +130,11 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderWidth: 1,
     borderRadius: Radius.lg,
+  },
+  label: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xxs,
   },
   badge: {
     width: 40,

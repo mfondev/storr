@@ -1,12 +1,12 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   Children,
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -23,6 +23,7 @@ import {
   type TextInputProps,
 } from "react-native";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
+import Svg, { Defs, Ellipse, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { ThemedText } from "@/components/themed-text";
 import { categoryTone, glyphForCategory } from "@/components/ui/categoryIcon";
@@ -30,6 +31,7 @@ import { GlassButton } from "@/components/ui/glassButton";
 import { GlassCard } from "@/components/ui/glassCard";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { PressableScale } from "@/components/ui/pressableScale";
+import { ProBadge } from "@/components/ui/proBadge";
 import { ReceiptViewer } from "@/components/ui/receiptViewer";
 import { Screen } from "@/components/ui/screen";
 import { ScreenHeader } from "@/components/ui/screenHeader";
@@ -39,7 +41,6 @@ import {
   Fonts,
   IconSize,
   Layout,
-  Mask,
   Radius,
   Spacing,
   type ThemeColor,
@@ -47,6 +48,9 @@ import {
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTheme } from "@/hooks/use-theme";
 import { useItem } from "@/hooks/use-item";
+import { usePro } from "@/hooks/usePro";
+import { FREE_REMIND_DAYS } from "@/constants/pro";
+import { ItemLimitError } from "@/utils/items";
 import {
   error as hapticError,
   selection as hapticSelection,
@@ -188,8 +192,11 @@ export default function AddItem() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { addItem, updateItem, item } = useItem();
+  const { isPro, atItemLimit, itemLimit, openPaywall } = usePro();
   const existing = id ? (item.find((entry) => entry.id === id) ?? null) : null;
   const editing = existing !== null;
+  // Adding (not editing) past the free limit goes to the Pro screen instead.
+  const blockedByLimit = !editing && atItemLimit;
   // Editing prefills from the item; adding restores the kept draft.
   const initial = existing ? draftFromItem(existing) : draft;
 
@@ -229,7 +236,8 @@ export default function AddItem() {
     }, []),
   );
 
-  const openScanner = () => router.push('/scan');
+  // Barcode scanning is Pro; typing the code in stays free.
+  const openScanner = () => (isPro ? router.push('/scan') : openPaywall('barcode'));
 
   // Take a photo or pick one — stored as a data URI so it saves to the backend.
   const handlePickPhoto = async (source: PhotoSource) => {
@@ -309,9 +317,14 @@ export default function AddItem() {
 
   // Add a receipt; once one is attached, also view or remove it.
   const openReceiptMenu = () => {
+    // Receipts are Pro. A free account can still view or remove one it already has.
+    if (!isPro && !receiptUri) {
+      openPaywall("receipt");
+      return;
+    }
     presentPhotoMenu({
       title: "Receipt",
-      onPick: handleReceipt,
+      onPick: isPro ? handleReceipt : () => openPaywall("receipt"),
       onView: receiptUri ? () => setViewingReceipt(true) : undefined,
       viewLabel: "View receipt",
       onRemove: receiptUri
@@ -379,7 +392,7 @@ export default function AddItem() {
     ? "This date has already passed. You can still save it."
     : `${span ? `${span} of cover from the purchase date. ` : ""}We'll remind you ${remindDays} days before it ${dateKind === "warranty" ? "ends" : "expires"}.`;
   const canReadReceipts = isReceiptScanAvailable();
-  // The current category's display name, shown on the hero and the title pill.
+  // The current category's display name, shown on the pill above the title.
   const categoryLabel = CATEGORIES.find((entry) => entry.value === category)?.label ?? "";
 
   // Drop a field's error (and the summary banner) as soon as it's edited.
@@ -424,6 +437,12 @@ export default function AddItem() {
   const handleAddItem = async () => {
     // Ignore taps while a save is in flight or already done.
     if (submitting || success) return;
+    // At the free limit, the button is an upgrade, not a save. The draft is
+    // kept, so they come back to it after going Pro.
+    if (blockedByLimit) {
+      openPaywall("items");
+      return;
+    }
 
     const found = validate();
     setErrors(found);
@@ -483,6 +502,8 @@ export default function AddItem() {
           : "Couldn't add the item. Please try again.",
       );
       setSubmitting(false);
+      // The server enforces the limit too (another device may have added items).
+      if (err instanceof ItemLimitError) openPaywall("items");
     }
   };
 
@@ -501,11 +522,24 @@ export default function AddItem() {
                 message={editing ? "Changes saved" : "Item added"}
               />
             ) : null}
+            {blockedByLimit && !success ? (
+              <ThemedText type="caption" themeColor="textSecondary" style={styles.limitNote}>
+                {`You've used all ${itemLimit} free items. Your draft is kept.`}
+              </ThemedText>
+            ) : null}
             <GlassButton
               label={
-                success ? (editing ? "Saved" : "Added") : editing ? "Save changes" : "Add item"
+                success
+                  ? editing
+                    ? "Saved"
+                    : "Added"
+                  : editing
+                    ? "Save changes"
+                    : blockedByLimit
+                      ? "Go Pro to add more"
+                      : "Add item"
               }
-              icon={success ? "checkmark" : undefined}
+              icon={success ? "checkmark" : blockedByLimit ? "sparkles" : undefined}
               loading={submitting}
               disabled={success}
               onPress={handleAddItem}
@@ -517,12 +551,7 @@ export default function AddItem() {
 
         {/* The hero: the item's photo, or its category glyph until there is one. */}
         <Animated.View entering={enter(0)}>
-          <HeroStage
-            category={category}
-            label={categoryLabel}
-            imageUri={imageUri}
-            onPress={openPhotoMenu}
-          />
+          <HeroStage category={category} imageUri={imageUri} onPress={openPhotoMenu} />
         </Animated.View>
 
         {/* Name and brand, typed as the page's own headline. */}
@@ -577,6 +606,7 @@ export default function AddItem() {
             }
             thumbnailUri={receiptUri}
             busy={readingReceipt}
+            locked={!isPro && !receiptUri}
             onPress={openReceiptMenu}
           />
           <ActionTile
@@ -586,6 +616,7 @@ export default function AddItem() {
             fg="primary"
             title={barcode && barcode !== "N/A" ? barcode : "Scan barcode"}
             subtitle={barcode && barcode !== "N/A" ? "Tap to scan again" : "Fills in the barcode"}
+            locked={!isPro}
             onPress={openScanner}
           />
         </Animated.View>
@@ -719,9 +750,19 @@ export default function AddItem() {
             </View>
             <SegmentedControl
               accessibilityLabel="How many days before to remind you"
-              options={REMIND_OPTIONS.map((days) => ({ label: `${days} days`, value: days }))}
+              options={REMIND_OPTIONS.map((days) => ({
+                label: `${days} days`,
+                value: days,
+                locked: !isPro && days !== FREE_REMIND_DAYS,
+              }))}
               value={remindDays}
-              onChange={setRemindDays}
+              onChange={(days) => {
+                if (!isPro && days !== FREE_REMIND_DAYS) {
+                  openPaywall("reminders");
+                  return;
+                }
+                setRemindDays(days);
+              }}
             />
           </View>
         </FormGroup>
@@ -785,60 +826,58 @@ export default function AddItem() {
 
 /* ---------- Local building blocks (UI only) ---------- */
 
-/** The page's hero: the photo, or a tinted stage with the category glyph. Tap to change. */
+/**
+ * The page's hero. With a photo, the photo. Without one, a product-shot stage:
+ * the category's line glyph under a soft spotlight, standing on a faint floor
+ * shadow. One round glass camera button in the corner says "tap to change".
+ */
 function HeroStage({
   category,
-  label,
   imageUri,
   onPress,
 }: {
   category: Category;
-  label: string;
   imageUri: string | null;
   onPress: () => void;
 }) {
   const theme = useTheme();
   const tone = categoryTone(theme, category);
+  // Unique ids so the SVG gradients never collide with another instance.
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <PressableScale
       accessibilityRole="button"
       accessibilityLabel={imageUri ? "Change photo" : "Add a photo"}
       scaleTo={0.98}
       onPress={onPress}
-      style={[styles.stage, Elevation.soft, { backgroundColor: tone.bg }]}
+      style={[styles.stage, { backgroundColor: tone.bg }]}
     >
       {imageUri ? (
-        <>
-          <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-          {/* A soft scrim along the bottom so the camera chip always reads. */}
-          <LinearGradient colors={[Mask.transparent, theme.overlay]} style={styles.stageScrim} />
-        </>
+        <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : (
         <>
-          <LinearGradient
-            colors={[theme.heroOverlay, Mask.transparent]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          {/* Keyed by category, so a new category springs its glyph and name in. */}
-          <Animated.View
-            key={category}
-            entering={ZoomIn.springify().damping(18)}
-            style={styles.stageEmpty}
-          >
-            <View style={[styles.stageGlyph, Elevation.soft, { backgroundColor: theme.card }]}>
-              <Icon name={glyphForCategory(category)} size={40} color={tone.fg} />
-            </View>
-            <ThemedText type="smallBold" style={{ color: tone.fg }}>
-              {label}
-            </ThemedText>
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+              <RadialGradient id={`spot-${uid}`} cx="50%" cy="38%" rx="55%" ry="70%">
+                <Stop offset="0" stopColor={theme.card} stopOpacity={0.7} />
+                <Stop offset="1" stopColor={theme.card} stopOpacity={0} />
+              </RadialGradient>
+              <RadialGradient id={`floor-${uid}`} cx="50%" cy="50%" r="50%">
+                <Stop offset="0" stopColor={tone.fg} stopOpacity={0.22} />
+                <Stop offset="1" stopColor={tone.fg} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill={`url(#spot-${uid})`} />
+            <Ellipse cx="50%" cy="76%" rx="22%" ry="6%" fill={`url(#floor-${uid})`} />
+          </Svg>
+          {/* Keyed by category, so a new category springs its glyph in. */}
+          <Animated.View key={category} entering={ZoomIn.springify().damping(18)}>
+            <Icon name={glyphForCategory(category)} size={STAGE_GLYPH} color={tone.fg} />
           </Animated.View>
         </>
       )}
-      <GlassCard padding="none" radius="pill" style={[styles.stageChip, { backgroundColor: theme.card }]}>
-        <Icon name="camera" size={IconSize.sm} color={theme.text} />
-        <ThemedText type="smallBold">{imageUri ? "Change photo" : "Add photo"}</ThemedText>
+      <GlassCard padding="none" radius="pill" style={[styles.stageButton, { backgroundColor: theme.card }]}>
+        <Icon name="camera" size={IconSize.md} color={theme.text} />
       </GlassCard>
     </PressableScale>
   );
@@ -908,6 +947,7 @@ function ActionTile({
   subtitle,
   thumbnailUri,
   busy,
+  locked,
   onPress,
   accessibilityLabel,
 }: {
@@ -918,6 +958,8 @@ function ActionTile({
   subtitle: string;
   thumbnailUri?: string | null;
   busy?: boolean;
+  /** Needs Pro: shows the PRO tag, and the tap opens the Pro screen. */
+  locked?: boolean;
   onPress: () => void;
   accessibilityLabel: string;
 }) {
@@ -925,12 +967,17 @@ function ActionTile({
   return (
     <PressableScale
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={locked ? `${accessibilityLabel}. Needs storr Pro` : accessibilityLabel}
       accessibilityState={{ busy }}
       disabled={busy}
       onPress={onPress}
       style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}
     >
+      {locked ? (
+        <View style={styles.tileBadgePro}>
+          <ProBadge />
+        </View>
+      ) : null}
       <View style={[styles.tileBadge, { backgroundColor: theme[tint] }]}>
         {thumbnailUri ? (
           <Image source={{ uri: thumbnailUri }} style={styles.tileThumb} contentFit="cover" />
@@ -1285,6 +1332,8 @@ function FeedbackBanner({
 }
 
 const ROW_BADGE = 28;
+// The hero's category glyph: big enough to read as the subject of the stage.
+const STAGE_GLYPH = 88;
 
 const styles = StyleSheet.create({
   stage: {
@@ -1295,33 +1344,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  stageEmpty: {
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  stageScrim: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 96,
-  },
-  stageGlyph: {
-    width: 88,
-    height: 88,
-    borderRadius: Radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stageChip: {
+  stageButton: {
     position: "absolute",
     right: Spacing.md,
     bottom: Spacing.md,
-    flexDirection: "row",
+    width: 44,
+    height: 44,
     alignItems: "center",
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    justifyContent: "center",
+  },
+  limitNote: {
+    textAlign: "center",
   },
   titleBlock: {
     marginTop: Spacing.xl,
@@ -1378,6 +1411,11 @@ const styles = StyleSheet.create({
   tileThumb: {
     width: "100%",
     height: "100%",
+  },
+  tileBadgePro: {
+    position: "absolute",
+    top: Spacing.md,
+    right: Spacing.md,
   },
   tileBusy: {
     position: "absolute",
