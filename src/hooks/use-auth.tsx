@@ -25,6 +25,8 @@ type AuthState = {
   completeOnboarding: () => Promise<void>;
   /** Replace the stored user after a profile edit (keeps the same session). */
   updateUser: (user: AuthUser) => Promise<void>;
+  /** Re-read the user from the backend, e.g. to pick up a new plan after checkout. */
+  refreshUser: () => Promise<AuthUser | null>;
 };
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -53,6 +55,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setIsLoggedIn(false);
   }, []);
+
+  // Stable across renders (it only depends on signOutLocally), so screens can
+  // call it from an effect without re-running on every user change.
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
+    try {
+      const fresh = await getCurrentUser();
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(fresh));
+      setUser(fresh);
+      return fresh;
+    } catch (error) {
+      if (error instanceof SessionExpiredError) await signOutLocally();
+      return null;
+    }
+  }, [signOutLocally]);
 
   useEffect(() => {
     (async () => {
@@ -107,8 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await SecureStore.setItemAsync(USER_KEY, JSON.stringify(nextUser));
         setUser(nextUser);
       },
+      refreshUser,
     }),
-    [isLoggedIn, user, hasOnboarded, signOutLocally, completeOnboarding],
+    [isLoggedIn, user, hasOnboarded, signOutLocally, completeOnboarding, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

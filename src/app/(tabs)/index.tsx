@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import AttentionBanner from '@/components/home/attentionBanner';
 import CategoriesRow from '@/components/home/categoriesRow';
@@ -8,11 +8,9 @@ import HomeCards from '@/components/home/homeCards';
 import Insights from '@/components/home/insights';
 import QuickActions from '@/components/home/quickActions';
 import RecentItems from '@/components/home/recentItems';
-import SearchResults from '@/components/home/searchResults';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/emptyState';
-import { InputField } from '@/components/ui/inputField';
 import { Screen } from '@/components/ui/screen';
 import { Spacing } from '@/constants/theme';
 import { displayNameOf, useAuth } from '@/hooks/use-auth';
@@ -47,10 +45,6 @@ export default function Index() {
   const name = displayNameOf(user);
   const hasItems = item.length > 0;
 
-  // When the search field has text, Home shows live results instead of the dashboard.
-  const [query, setQuery] = useState('');
-  const searching = query.trim().length > 0;
-
   // Headline numbers, recomputed only when the item list changes.
   const totals = useMemo(() => computeTotals(item), [item]);
 
@@ -72,44 +66,25 @@ export default function Index() {
         </Pressable>
       </View>
 
-      {hasItems && (
-        <InputField
-          icon="search-outline"
-          placeholder="Search your storr"
-          value={query}
-          onChangeText={setQuery}
-          returnKeyType="search"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          containerStyle={styles.search}
-        />
-      )}
+      <HomeCards items={item.length} covered={totals.covered} expiring={totals.expiring} />
+      <QuickActions />
 
-      {searching ? (
-        <SearchResults items={item} query={query} />
-      ) : (
+      {hasItems ? (
         <>
-          <HomeCards items={item.length} covered={totals.covered} expiring={totals.expiring} />
-          <QuickActions />
-
-          {hasItems ? (
-            <>
-              <AttentionBanner count={totals.expiring} />
-              <Insights items={item} />
-              <RecentItems items={item} />
-              <CategoriesRow items={item} />
-              <ExpiringSoon items={item} />
-            </>
-          ) : (
-            <EmptyState
-              icon="cube-outline"
-              title="Your storr is empty"
-              body="Add your first item to start tracking its price, warranty and details — it'll show up here."
-              actionLabel="Add item"
-              onAction={() => router.push('/add-item')}
-            />
-          )}
+          <AttentionBanner count={totals.expiring} />
+          <Insights items={item} />
+          <RecentItems items={item} />
+          <CategoriesRow items={item} />
+          <ExpiringSoon items={item} />
         </>
+      ) : (
+        <EmptyState
+          icon="cube-outline"
+          title="Your storr is empty"
+          body="Add your first item to start tracking its price, warranty and details — it'll show up here."
+          actionLabel="Add item"
+          onAction={() => router.push('/add-item')}
+        />
       )}
     </Screen>
   );
@@ -124,8 +99,5 @@ const styles = StyleSheet.create({
   },
   greeting: {
     gap: Spacing.xxs,
-  },
-  search: {
-    marginBottom: Spacing.xl,
   },
 });

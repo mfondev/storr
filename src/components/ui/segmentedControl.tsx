@@ -3,13 +3,15 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
+import { Icon } from '@/components/ui/icon';
 import { Spring } from '@/constants/motion';
-import { Elevation, Radius, Spacing } from '@/constants/theme';
+import { Elevation, IconSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { selection } from '@/utils/haptics';
 
 type SegmentedControlProps<T extends string | number> = {
-  options: { label: string; value: T }[];
+  /** `locked` shows a small lock; the tap still reaches onChange, which decides. */
+  options: { label: string; value: T; locked?: boolean }[];
   value: T;
   onChange: (next: T) => void;
   accessibilityLabel?: string;
@@ -65,12 +67,16 @@ export function SegmentedControl<T extends string | number>({
             key={String(option.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
+            accessibilityHint={option.locked ? 'Needs storr Pro' : undefined}
             onPress={() => {
               if (selected) return;
               selection();
               onChange(option.value);
             }}
             style={styles.segment}>
+            {option.locked ? (
+              <Icon name="lock-closed" size={IconSize.xs} color={theme.textTertiary} />
+            ) : null}
             <ThemedText type="smallBold" themeColor={selected ? 'text' : 'textSecondary'}>
               {option.label}
             </ThemedText>
@@ -99,6 +105,8 @@ const styles = StyleSheet.create({
   segment: {
     flex: 1,
     minHeight: 32,
+    flexDirection: 'row',
+    gap: Spacing.xxs,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.xs,

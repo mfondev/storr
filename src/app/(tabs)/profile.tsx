@@ -15,6 +15,7 @@ import { displayNameOf, useAuth } from '@/hooks/use-auth';
 import { useItem } from '@/hooks/use-item';
 import { useTheme } from '@/hooks/use-theme';
 import { useThemePreference } from '@/hooks/use-theme-preference';
+import { usePro } from '@/hooks/usePro';
 import { ensureNotificationPermission, syncItemReminders } from '@/utils/notifications';
 
 type Row = {
@@ -31,6 +32,7 @@ const APPEARANCE_LABEL = { light: 'Light', dark: 'Dark', system: 'System' } as c
 
 export default function Profile() {
   const theme = useTheme();
+  const { isPro } = usePro();
   const { user, signOut } = useAuth();
   const { item } = useItem();
   const { preference } = useThemePreference();
@@ -113,7 +115,7 @@ export default function Profile() {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Upgrade to storr Pro"
+        accessibilityLabel={isPro ? 'storr Pro is active' : 'Upgrade to storr Pro'}
         onPress={() => router.push('/subscription')}
         style={({ pressed }) => [styles.pro, pressed && styles.proPressed]}>
         <LinearGradient
@@ -126,10 +128,12 @@ export default function Profile() {
           </View>
           <View style={styles.proText}>
             <ThemedText type="bodyMedium" style={{ color: theme.onPrimary }}>
-              Go Pro
+              {isPro ? 'storr Pro' : 'Go Pro'}
             </ThemedText>
             <ThemedText type="small" style={{ color: theme.heroMuted }}>
-              Unlimited items, reminders and cloud backup
+              {isPro
+                ? 'Active. Everything is unlocked'
+                : 'Unlimited items, receipt reading and custom reminders'}
             </ThemedText>
           </View>
           <Icon name="chevron-forward" size={IconSize.sm} color={theme.onPrimary} />

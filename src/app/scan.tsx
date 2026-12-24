@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { AppButton } from '@/components/ui/appButton';
 import { Icon } from '@/components/ui/icon';
 import { IconSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { usePro } from '@/hooks/usePro';
 import { setPendingBarcode } from '@/utils/scanBridge';
 
 export default function Scan() {
@@ -17,6 +18,7 @@ export default function Scan() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const handled = useRef(false);
+  const { isPro } = usePro();
 
   const onScanned = (data: string) => {
     if (handled.current) return; // ignore the rapid repeat scans the camera emits
@@ -24,6 +26,12 @@ export default function Scan() {
     setPendingBarcode(data);
     router.back();
   };
+
+  // Scanning is Pro. Every way in (Home, Add item, a link) lands here, so this
+  // is the one check that can't be skipped.
+  if (!isPro) {
+    return <Redirect href={{ pathname: '/subscription', params: { feature: 'barcode' } }} />;
+  }
 
   // Permission still resolving.
   if (!permission) {
