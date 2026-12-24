@@ -47,3 +47,6 @@ artifacts/
 
 # Local session transcript
 session-transcript.md
+
+# Workflow relics (plans, trackers, reviews) — never committed
+relics/
