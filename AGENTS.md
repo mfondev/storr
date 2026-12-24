@@ -22,6 +22,7 @@ Storr tracks items users own (price, purchase/warranty/expiry) and reminds them 
 | Convention | Covers |
 |---|---|
 | [code-standards](.agents/conventions/code-standards.convention.md) | Typing, aliases, naming, exports, structure, style. |
+| [documentation](.agents/conventions/documentation.convention.md) | TSDoc on functions and methods. |
 | [project-structure](.agents/conventions/project-structure.convention.md) | The two packages, app/backend layout, agent files. |
 | [expo](.agents/conventions/expo.convention.md) | SDK-first rule, commands, CNG, dev builds, EAS. |
 | [navigation](.agents/conventions/navigation.convention.md) | Expo Router, layout, native+web tab parity. |
